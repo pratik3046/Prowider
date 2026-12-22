@@ -54,6 +54,7 @@ export function EnquiryForm({
   const [submitSuccess, setSubmitSuccess] = useState<{
     message: string;
     leadId: string;
+    status: EnquirySubmissionData["status"];
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -194,6 +195,7 @@ export function EnquiryForm({
         message:
           payload.message ?? "Your enquiry has been submitted successfully.",
         leadId: payload.data.id,
+        status: payload.data.status,
       });
     } catch {
       setSubmitError(
@@ -248,9 +250,19 @@ export function EnquiryForm({
           className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
         >
           <p className="font-medium">{submitSuccess.message}</p>
-          <p className="mt-1 text-xs text-emerald-800">
-            Reference ID:{" "}
-            <span className="font-mono">{submitSuccess.leadId}</span>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-800">
+            <span>
+              Reference ID:{" "}
+              <span className="font-mono">{submitSuccess.leadId}</span>
+            </span>
+            <span>
+              Status:{" "}
+              <span className="font-medium">
+                {submitSuccess.status === "ALLOCATED"
+                  ? "Allocated"
+                  : "Pending Allocation"}
+              </span>
+            </span>
           </p>
         </div>
       )}

@@ -98,7 +98,7 @@ export async function POST(request: Request) {
 
     const payload: ApiSuccessResponse<EnquirySubmissionData> = {
       success: true,
-      message: "Your enquiry has been submitted successfully.",
+      message: result.message,
       data: result.data,
     };
 

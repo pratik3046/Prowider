@@ -15,8 +15,12 @@ Prowider is a full-stack Lead Generation and Automatic Distribution System built
   - Public, unauthenticated customer enquiry page at `/request-service` populated dynamically from PostgreSQL.
   - `GET /api/services` returning active services with public fields only.
   - `POST /api/enquiries` with strict Zod validation, canonical Indian mobile normalization (`+91XXXXXXXXXX`), bounded JSON parsing, dual-layer duplicate prevention, and rate limiting.
-  - Dedicated service layer (`src/services/enquiry.service.ts`) keeping database logic isolated from route handlers with a clean extension point for Phase 3 allocation.
   - Security headers configured in `next.config.ts`.
+- **Phase 3 — Automatic Lead Distribution Engine** (`Complete`)
+  - Migration `20261222065154_add_lead_allocation_failure_fields` adding `AllocationFailureReason`, `Lead.allocationFailureReason`, `Lead.allocationAttemptedAt`, and index `(status, allocation_failure_reason)`.
+  - Service-specific allocation rules (`src/services/distribution-rules.ts`) enforcing mandatory providers, deterministic optional pools, UTC calendar-month windows, and persistent round-robin selection.
+  - Transactional allocator (`src/services/distribution.service.ts`) using strict acyclic `SELECT ... FOR UPDATE` lock ordering, atomic conditional quota updates, bounded retries with jitter, and persistent failure reasons.
+  - Integrated into `src/services/enquiry.service.ts` so every created lead automatically triggers distribution without ever losing the enquiry if allocation remains pending.
 
 ## Technology Stack
 
@@ -53,7 +57,7 @@ On Windows PowerShell:
 Copy-Item .env.example .env
 ```
 
-Configure the required variables in `.env` (do not commit `.env` or credentials):
+Configure the environment variables in `.env` (do not commit `.env` or credentials):
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
@@ -84,42 +88,82 @@ npm run typecheck  # Run TypeScript checks
 npm run build      # Build production bundle
 ```
 
-## Customer Enquiry System
+## Automatic Lead Distribution Architecture
 
-Customers can submit service enquiries at `/request-service` without creating an account.
+Every submitted enquiry is persisted first with status `PENDING_ALLOCATION`, after which `allocateLead(leadId)` (`src/services/distribution.service.ts`) attempts atomic distribution inside a Prisma interactive transaction. No public allocation endpoint is exposed.
 
-- Active services are loaded dynamically from PostgreSQL on the server (no hardcoded service list in the client).
-- Client-side validation mirrors server-side Zod rules for fast feedback; backend validation is authoritative.
-- Rapid double submissions are blocked via both a synchronous ref guard and disabled button state.
-- On success (`201`), the form resets and displays the returned lead reference ID.
-- On failure (`400`, `404`, `409`, `429`, `500`, or network error), entered form values are preserved and errors are displayed clearly.
-- New leads are stored with status `PENDING_ALLOCATION`. Provider selection, quotas, and allocation state are not modified in this phase.
+### Service-Specific Allocation Rules
+
+Defined deterministically in `src/services/distribution-rules.ts` using stable service slugs and provider emails. Every allocated lead receives **exactly 3 distinct eligible providers**.
+
+| Service | Mandatory Providers | Optional Pool (Ordered) | Optional Picked | Total |
+| --- | --- | --- | --- | --- |
+| `Service 1` (`service-1`) | Provider 1 | Provider 2, Provider 3, Provider 4 | 2 | 3 |
+| `Service 2` (`service-2`) | Provider 5 | Provider 6, Provider 7, Provider 8 | 2 | 3 |
+| `Service 3` (`service-3`) | Provider 1, Provider 4 | Provider 2, Provider 3, Provider 5, Provider 6, Provider 7, Provider 8 | 1 | 3 |
+
+A provider is eligible only when active (`isActive = true`), mapped to the requested service (`ProviderService`), not already assigned to the lead, and below its monthly lead quota (`allocatedLeadCount < monthlyLeadQuota`, default `10`). Mandatory providers must satisfy the exact same eligibility rules.
+
+### Fair Persistent Round-Robin Rotation
+
+- Rotation state is persisted per service in `allocation_states.last_assigned_provider_id`.
+- Searching starts immediately after `last_assigned_provider_id` in the service's deterministic optional pool and wraps around once (index `0` when cursor is `null`).
+- Inactive, unmapped, already-assigned, and quota-exhausted providers are skipped.
+- **Cursor rule:** on successful commit, `last_assigned_provider_id` is updated to the **last selected optional provider** in selection order.
+  - Example for `Service 1` (`[P2, P3, P4]`, pick 2): Lead 1 picks `[P2, P3]` (cursor `P3`) → Lead 2 picks `[P4, P2]` (cursor `P2`) → Lead 3 picks `[P3, P4]` (cursor `P4`) → repeats evenly.
+  - Example for `Service 3` (`[P2, P3, P5, P6, P7, P8]`, pick 1): cycles `P2 → P3 → P5 → P6 → P7 → P8 → P2`.
+- Failed or pending allocations **never** advance the rotation cursor.
+
+### Monthly Quota Management
+
+- Quota periods are UTC calendar months (`periodStart` = 1st of month `DATE`, `periodEnd` = last day of month `DATE`), formatted as `YYYY-MM-DD::date` in parameterized SQL to avoid session timezone drift.
+- Missing usage rows are inserted safely inside the transaction in a single batched `UNNEST` statement (`INSERT ... ON CONFLICT (provider_id, period_start) DO NOTHING`).
+- Each allocated lead consumes exactly `1` quota unit per assigned provider via a single batched conditional `UNNEST` update returning the updated provider IDs:
+  ```sql
+  UPDATE monthly_provider_usages AS u
+  SET allocated_lead_count = u.allocated_lead_count + 1, updated_at = NOW()
+  FROM UNNEST($1::text[], $2::int[]) AS v(provider_id, quota)
+  WHERE u.provider_id = v.provider_id
+    AND u.period_start = $3::date
+    AND u.allocated_lead_count < v.quota
+  RETURNING u.provider_id
+  ```
+- If the number of updated rows is not exactly `3`, the entire transaction rolls back — no partial assignments or partial quota consumption can commit.
+
+### Transaction, Locking & Concurrency Strategy
+
+Every allocation runs inside `prisma.$transaction` using PostgreSQL row-level locks (`SELECT ... FOR UPDATE`) acquired in a **strict global acyclic hierarchy** across all services:
+
+1. `allocation_states` (for `service_id`) — serializes rotation per service.
+2. `leads` (for `lead_id`) — prevents double allocation of the same lead.
+3. `monthly_provider_usages` (all candidate providers sorted ascending by `provider_id`) — prevents lost quota updates and eliminates cross-service deadlock cycles (e.g., Service 1 and Service 3 sharing Providers 1–4).
+
+Transient serialization (`40001`), deadlock (`40P01`), Prisma write conflict (`P2034`), and conditional quota conflicts are retried up to 4 times with exponential backoff and jitter. Permanent business-rule failures are never retried.
+
+### Pending Allocation & Failure Reasons
+
+If allocation cannot complete, the lead remains `PENDING_ALLOCATION` with no partial assignments, no quota consumption, and no cursor advancement. One of the following `AllocationFailureReason` values is persisted alongside `allocation_attempted_at`:
+
+| Reason | Cause |
+| --- | --- |
+| `MANDATORY_PROVIDER_INACTIVE` | A required mandatory provider has `isActive = false`. |
+| `MANDATORY_PROVIDER_QUOTA_EXHAUSTED` | A required mandatory provider has reached its monthly quota. |
+| `INSUFFICIENT_OPTIONAL_PROVIDERS` | Fewer eligible optional providers remain than required by the service rule. |
+| `PROVIDER_SERVICE_MISMATCH` | A configured rule or mandatory provider mapping does not match the service. |
+| `ALLOCATION_CONCURRENCY_FAILURE` | Allocation exhausted retry attempts due to contention. |
+| `UNKNOWN_ALLOCATION_ERROR` | Unexpected failure during allocation (internal details are never exposed to customers). |
+
+Enquiry submissions remain `201 Created` when allocation leaves a lead `PENDING_ALLOCATION`, returning a safe customer-facing message so enquiries are never lost and internal reasons are not leaked.
 
 ## API Reference
 
 ### `GET /api/services`
 
-Returns active services with only the public fields required by the customer form.
-
-**Response (`200 OK`)**
-
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": "service-cuid",
-      "name": "Service 1",
-      "slug": "service-1",
-      "description": "Initial catalog entry for Service 1 enquiries."
-    }
-  ]
-}
-```
+Returns active services with public fields only (`id`, `name`, `slug`, `description`).
 
 ### `POST /api/enquiries`
 
-Validates and stores a new customer enquiry in PostgreSQL.
+Validates and persists the enquiry, then triggers automatic distribution.
 
 **Request Body**
 
@@ -133,40 +177,29 @@ Validates and stores a new customer enquiry in PostgreSQL.
 }
 ```
 
-**Success Response (`201 Created`)**
+**Success Response — Allocated (`201 Created`)**
 
 ```json
 {
   "success": true,
-  "message": "Your enquiry has been submitted successfully.",
+  "message": "Your enquiry has been submitted and assigned to eligible service providers.",
   "data": {
     "id": "lead-cuid",
-    "status": "PENDING_ALLOCATION"
+    "status": "ALLOCATED"
   }
 }
 ```
 
-**Validation Error (`400 Bad Request`)**
+**Success Response — Pending Allocation (`201 Created`)**
 
 ```json
 {
-  "success": false,
-  "message": "Please provide valid enquiry information.",
-  "errors": [
-    {
-      "field": "mobileNumber",
-      "message": "Enter a valid 10-digit Indian mobile number (optionally prefixed with +91, 91, or 0)."
-    }
-  ]
-}
-```
-
-**Duplicate Enquiry (`409 Conflict`)**
-
-```json
-{
-  "success": false,
-  "message": "You have already submitted an enquiry for this service."
+  "success": true,
+  "message": "Your enquiry has been submitted and is pending provider allocation.",
+  "data": {
+    "id": "lead-cuid",
+    "status": "PENDING_ALLOCATION"
+  }
 }
 ```
 
@@ -175,64 +208,44 @@ Validates and stores a new customer enquiry in PostgreSQL.
 | Status | Meaning |
 | --- | --- |
 | `200` | Active services retrieved |
-| `201` | Enquiry created with status `PENDING_ALLOCATION` |
+| `201` | Enquiry created (`ALLOCATED` or `PENDING_ALLOCATION`) |
 | `400` | Malformed JSON, non-object JSON, unexpected fields, or validation failure |
 | `404` | Selected service does not exist or is inactive |
-| `409` | Duplicate enquiry for the same mobile number and service |
+| `409` | Duplicate enquiry for the same normalized mobile number and service |
 | `413` | Request body exceeds 16 KB |
 | `415` | Request `Content-Type` is not `application/json` |
 | `429` | Rate limit exceeded (`Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`) |
-| `500` | Unexpected server error (internal details are never returned) |
+| `500` | Unexpected server error |
 
-## Validation Rules
+## Validation & Duplicate Prevention
 
-Defined in `src/validators/enquiry.schema.ts` using strict Zod parsing (`.strict()` rejects unexpected fields):
+Defined in `src/validators/enquiry.schema.ts` with `.strict()` (rejects unexpected fields):
 
-- **Customer Name:** required, trimmed, 2–100 characters, no control characters.
-- **Mobile Number:** required, trimmed, valid Indian mobile number (`[6-9]` followed by 9 digits; optional `+91`, `91`, or `0` prefix; spaces, hyphens, and parentheses allowed). Normalized to canonical E.164 format `+91XXXXXXXXXX` before lookup and storage.
-- **City:** required, trimmed, 2–80 characters, no control characters.
-- **Service ID:** required, trimmed, 1–64 characters, verified against PostgreSQL for existence and `isActive = true`.
-- **Description:** required, trimmed, 10–1000 characters, no disallowed control characters (`\n`, `\r`, `\t` permitted).
+- **Customer Name:** required, trimmed, 2–100 chars, no control characters.
+- **Mobile Number:** required, valid Indian format (`[6-9]` + 9 digits; optional `+91`/`91`/`0`), normalized to `+91XXXXXXXXXX`.
+- **City:** required, trimmed, 2–80 chars, no control characters.
+- **Service ID:** required, trimmed, 1–64 chars, verified active in PostgreSQL.
+- **Description:** required, trimmed, 10–1000 chars, rejects disallowed control chars (`\n`, `\r`, `\t` allowed).
 
-## Duplicate Prevention
-
-Business rule: the same normalized mobile number cannot submit more than one enquiry for the same service, while enquiries from the same mobile number for different services are allowed.
-
-Enforced at two layers:
-
-1. **Application layer (`src/services/enquiry.service.ts`):** checks for an existing `(mobileNumber, serviceId)` record before insert for fast feedback.
-2. **Database layer (`prisma/schema.prisma`):** relies on the composite unique constraint `@@unique([mobileNumber, serviceId])` on `leads`. Concurrent requests that pass the pre-check simultaneously are serialized by PostgreSQL; `P2002` violations are mapped cleanly to HTTP `409`.
+Duplicate prevention operates at both the application layer (pre-check) and the database layer (`@@unique([mobileNumber, serviceId])` mapping `P2002` → `409`).
 
 ## Rate Limiting & Security
 
-- **Rate limiting (`src/lib/rate-limit.ts`):** `POST /api/enquiries` is limited to **10 requests per 60 seconds** per hashed client IP (`SHA-256`).
-  - When `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured, limits are enforced via Upstash Redis REST pipeline commands so protection is shared across multiple application instances.
-  - **Known limitation:** when Upstash environment variables are not configured, the limiter falls back to a bounded in-memory fixed window (`10,000` bucket cap). That fallback protects only a single process and is **not** sufficient for multi-instance production deployments; configure Upstash Redis (or an edge/WAF rate limiter) before deploying horizontally.
-- **Request & input hardening:** `Content-Type: application/json` enforcement, 16 KB streamed body limit, malformed JSON rejection, `.strict()` schema parsing, and explicit field selection on Prisma inserts.
-- **Data & secret hygiene:** `server-only` guards prevent importing env/Prisma modules into client bundles; internal DB errors, stack traces, raw IPs, full mobile numbers, and descriptions are not returned or logged.
-- **Security headers (`next.config.ts`):** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `poweredByHeader: false`.
-
-## Testing Enquiry Submission
-
-1. Start the app with `npm run dev` and open `http://localhost:3000/request-service`.
-2. Confirm the Service Type dropdown loads `Service 1`, `Service 2`, and `Service 3` from PostgreSQL.
-3. Submit a valid enquiry and verify `201 Created`, a returned lead ID, and form reset.
-4. Resubmit with the same mobile number (even formatted differently, e.g., `9876543210` vs `+91 98765 43210`) for the same service and confirm `409 Conflict` with entered values preserved.
-5. Submit the same mobile number for a different service and confirm `201 Created`.
-6. Using `curl` or a test script, verify invalid payloads (`400`), malformed JSON (`400`), unexpected fields (`400`), invalid `serviceId` (`404`), simultaneous duplicate requests (exactly one `201`, remainder `409`), and rapid burst requests (`429`).
+- **Rate limiting (`src/lib/rate-limit.ts`):** `POST /api/enquiries` is limited to **10 requests per 60 seconds** per hashed client IP (`SHA-256`). Uses Upstash Redis REST when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set.
+  - **Known limitation:** without Upstash configured, the limiter falls back to a bounded single-instance in-memory window (`10,000` bucket cap), which does not protect multi-instance deployments.
+- **SQL & DB integrity:** all `SELECT ... FOR UPDATE`, `INSERT ... ON CONFLICT`, and conditional quota `UPDATE` statements use parameterized Prisma tagged templates (no string concatenation). Note that PostgreSQL's `@@unique([leadId, providerId])` prevents duplicate assignments, while the exact count of `3` assignments per allocated lead is enforced by the application transaction (not a database trigger).
+- **Secrets & headers:** `server-only` guards protect server modules; security headers are configured in `next.config.ts`.
 
 ## Database Architecture
 
-Tables use PostgreSQL-compatible types, snake_case mappings, targeted indexes, and safe foreign key delete behavior (`onDelete: Restrict` on business-history relations; `onDelete: SetNull` on `AllocationState.lastAssignedProviderId`).
-
 | Model | Table | Key Constraints & Purpose |
 | --- | --- | --- |
-| `Service` | `services` | Unique `slug`. Catalog of active services (`Service 1`–`Service 3`). |
+| `Service` | `services` | Unique `slug`. Active service catalog (`Service 1`–`Service 3`). |
 | `Provider` | `providers` | Unique `email`. Providers (`Provider 1`–`Provider 8`), default `monthlyLeadQuota = 10`. |
 | `ProviderService` | `provider_services` | Many-to-many join with `@@unique([providerId, serviceId])`. |
-| `Lead` | `leads` | Enquiries with `LeadStatus` enum and `@@unique([mobileNumber, serviceId])`. |
-| `LeadAssignment` | `lead_assignments` | Lead-to-provider assignments with `LeadAssignmentStatus` enum and `@@unique([leadId, providerId])`. |
-| `AllocationState` | `allocation_states` | Unique `serviceId` holding one persistent round-robin pointer per service. |
+| `Lead` | `leads` | Enquiries with `LeadStatus`, `AllocationFailureReason`, `allocationAttemptedAt`, and `@@unique([mobileNumber, serviceId])`. |
+| `LeadAssignment` | `lead_assignments` | Lead-to-provider assignments with `LeadAssignmentStatus` and `@@unique([leadId, providerId])`. |
+| `AllocationState` | `allocation_states` | Unique `serviceId` holding one persistent round-robin cursor per service. |
 | `MonthlyProviderUsage` | `monthly_provider_usages` | UTC calendar-month consumption (`DATE` window) with `@@unique([providerId, periodStart])`. |
 
 ## Folder Structure
@@ -243,7 +256,9 @@ prowider/
 │   ├── schema.prisma
 │   ├── migrations/
 │   │   ├── migration_lock.toml
-│   │   └── 20261222062332_init/
+│   │   ├── 20261222062332_init/
+│   │   │   └── migration.sql
+│   │   └── 20261222065154_add_lead_allocation_failure_fields/
 │   │       └── migration.sql
 │   └── seed.ts
 ├── src/
@@ -269,6 +284,8 @@ prowider/
 │   │   ├── prisma.ts
 │   │   └── rate-limit.ts
 │   ├── services/
+│   │   ├── distribution-rules.ts
+│   │   ├── distribution.service.ts
 │   │   └── enquiry.service.ts
 │   ├── types/
 │   │   ├── database.ts
@@ -284,3 +301,13 @@ prowider/
 ├── README.md
 └── tsconfig.json
 ```
+
+## Verification Notes
+
+Automated verification should be run against an isolated test database or using temporary test records cleaned up after completion:
+
+1. **Rule verification:** confirm Service 1 (`P1` + 2 of `P2,P3,P4`), Service 2 (`P5` + 2 of `P6,P7,P8`), and Service 3 (`P1,P4` + 1 of `P2,P3,P5,P6,P7,P8`).
+2. **Rotation & persistence:** submit multiple leads sequentially per service, confirm fair wrap-around order, and verify cursor persistence across fresh PrismaClient instances.
+3. **Skip & failure handling:** deactivate an optional provider (skipped), deactivate a mandatory provider (`MANDATORY_PROVIDER_INACTIVE`), exhaust a mandatory provider's quota (`MANDATORY_PROVIDER_QUOTA_EXHAUSTED`), leave insufficient eligible optional providers (`INSUFFICIENT_OPTIONAL_PROVIDERS`), and confirm `PENDING_ALLOCATION` with zero partial assignments, zero quota consumption, and unchanged cursor.
+4. **Quota & period rollover:** verify each provider caps at `10` per UTC month and allocates again when evaluated in the next UTC calendar month.
+5. **Concurrency:** submit simultaneous leads across Services 1, 2, and 3 and assert every `ALLOCATED` lead has exactly `3` distinct assignments, no duplicate assignments exist, and no provider exceeds its monthly quota.

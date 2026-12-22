@@ -9,7 +9,7 @@ export interface PublicService {
 
 export interface EnquirySubmissionData {
   id: string;
-  status: Extract<LeadStatus, "PENDING_ALLOCATION">;
+  status: Extract<LeadStatus, "PENDING_ALLOCATION" | "ALLOCATED">;
 }
 
 export interface FieldValidationError {

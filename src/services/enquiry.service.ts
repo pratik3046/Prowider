@@ -1,6 +1,7 @@
 import "server-only";
 import { LeadStatus, Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
+import { allocateLead } from "@/services/distribution.service";
 import type {
   EnquirySubmissionData,
   PublicService,
@@ -8,7 +9,11 @@ import type {
 import type { CreateEnquiryInput } from "@/validators/enquiry.schema";
 
 export type CreateEnquiryResult =
-  | { ok: true; data: EnquirySubmissionData }
+  | {
+      ok: true;
+      message: string;
+      data: EnquirySubmissionData;
+    }
   | { ok: false; code: "SERVICE_NOT_FOUND" | "DUPLICATE_ENQUIRY" };
 
 /**
@@ -86,9 +91,25 @@ export async function createEnquiry(
       },
     });
 
-    // Phase 3 extension point: trigger lead distribution using createdLead.id.
+    // Persist the lead first so it is never lost if allocation is unavailable or fails.
+    const allocation = await allocateLead(createdLead.id);
+
+    if (allocation.outcome === "ALLOCATED") {
+      return {
+        ok: true,
+        message:
+          "Your enquiry has been submitted and assigned to eligible service providers.",
+        data: {
+          id: createdLead.id,
+          status: "ALLOCATED",
+        },
+      };
+    }
+
     return {
       ok: true,
+      message:
+        "Your enquiry has been submitted and is pending provider allocation.",
       data: {
         id: createdLead.id,
         status: "PENDING_ALLOCATION",
