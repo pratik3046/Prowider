@@ -15,6 +15,7 @@ function createPrismaClient(): PrismaClient {
         url: env.DATABASE_URL,
       },
     },
+    errorFormat: "minimal",
     log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });
 }
@@ -29,10 +30,7 @@ export function getPrismaClient(): PrismaClient {
   }
 
   const client = createPrismaClient();
-
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.__prowiderPrisma = client;
-  }
+  globalForPrisma.__prowiderPrisma = client;
 
   return client;
 }
