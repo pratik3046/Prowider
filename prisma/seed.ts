@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, UserRole } from "@prisma/client";
+import { hashPassword } from "../src/lib/password";
 
 if (!process.env.DATABASE_URL || !process.env.DIRECT_URL) {
   console.error(
@@ -203,6 +204,35 @@ async function seed(): Promise<void> {
   console.log(
     `Seed completed: ${INITIAL_SERVICES.length} services, ${INITIAL_PROVIDERS.length} providers, ${mappingCount} provider-service mappings, ${servicesBySlug.size} allocation states, and current month usage initialized (${periodStart.toISOString().slice(0, 10)} to ${periodEnd.toISOString().slice(0, 10)}).`
   );
+
+  // 4. Optional environment-driven admin account provisioning (no hardcoded default password).
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  const adminName = process.env.ADMIN_NAME?.trim() || "Prowider Administrator";
+
+  if (adminEmail && adminPassword) {
+    if (adminPassword.length < 12) {
+      throw new Error("ADMIN_PASSWORD must be at least 12 characters long.");
+    }
+    const passwordHash = await hashPassword(adminPassword);
+    await prisma.adminUser.upsert({
+      where: { email: adminEmail },
+      update: {
+        name: adminName,
+        passwordHash,
+        role: UserRole.ADMIN,
+        isActive: true,
+      },
+      create: {
+        email: adminEmail,
+        name: adminName,
+        passwordHash,
+        role: UserRole.ADMIN,
+        isActive: true,
+      },
+    });
+    console.log("Admin user provisioned from environment configuration.");
+  }
 }
 
 seed()

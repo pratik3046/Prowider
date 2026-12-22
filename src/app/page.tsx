@@ -42,6 +42,15 @@ export default async function HomePage() {
             Request a Service
           </Link>
         </div>
+
+        <p className="text-right text-xs text-slate-500">
+          <Link
+            href="/admin"
+            className="hover:text-slate-800 hover:underline"
+          >
+            Admin Dashboard &rarr;
+          </Link>
+        </p>
       </div>
     </main>
   );

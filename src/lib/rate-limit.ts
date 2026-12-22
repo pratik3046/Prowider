@@ -159,21 +159,15 @@ export const ENQUIRY_RATE_LIMIT = {
   windowMs: 60_000,
 } as const;
 
-/**
- * Checks rate limit for public enquiry submissions.
- * Uses shared Upstash Redis when UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are set.
- * Falls back to a bounded single-instance in-memory window only when no shared backend is configured.
- */
-export async function checkEnquiryRateLimit(
-  identifier: string
-): Promise<RateLimitResult> {
-  const options: RateLimitOptions = {
-    namespace: ENQUIRY_RATE_LIMIT.namespace,
-    identifier,
-    maxRequests: ENQUIRY_RATE_LIMIT.maxRequests,
-    windowMs: ENQUIRY_RATE_LIMIT.windowMs,
-  };
+export const AUTH_LOGIN_RATE_LIMIT = {
+  namespace: "auth-login",
+  maxRequests: 5,
+  windowMs: 15 * 60_000,
+} as const;
 
+async function checkRateLimit(
+  options: RateLimitOptions
+): Promise<RateLimitResult> {
   const restUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
   const restToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
 
@@ -189,4 +183,34 @@ export async function checkEnquiryRateLimit(
   }
 
   return applyMemoryRateLimit(options);
+}
+
+/**
+ * Checks rate limit for public enquiry submissions.
+ * Uses shared Upstash Redis when UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are set.
+ * Falls back to a bounded single-instance in-memory window only when no shared backend is configured.
+ */
+export async function checkEnquiryRateLimit(
+  identifier: string
+): Promise<RateLimitResult> {
+  return checkRateLimit({
+    namespace: ENQUIRY_RATE_LIMIT.namespace,
+    identifier,
+    maxRequests: ENQUIRY_RATE_LIMIT.maxRequests,
+    windowMs: ENQUIRY_RATE_LIMIT.windowMs,
+  });
+}
+
+/**
+ * Checks brute-force rate limit for admin login attempts.
+ */
+export async function checkAuthRateLimit(
+  identifier: string
+): Promise<RateLimitResult> {
+  return checkRateLimit({
+    namespace: AUTH_LOGIN_RATE_LIMIT.namespace,
+    identifier,
+    maxRequests: AUTH_LOGIN_RATE_LIMIT.maxRequests,
+    windowMs: AUTH_LOGIN_RATE_LIMIT.windowMs,
+  });
 }
