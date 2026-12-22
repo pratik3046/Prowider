@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum LeadStatus {
+  PENDING_ALLOCATION
+  ALLOCATED
+  ALLOCATION_FAILED
+}
+
+enum LeadAssignmentStatus {
+  ASSIGNED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  providerServices ProviderService[]
+  leads            Lead[]
+  allocationState  AllocationState?
+
+  @@index([isActive])
+  @@map("services")
+}
+
+model Provider {
+  id               String   @id @default(cuid())
+  name             String
+  email            String   @unique
+  phone            String?
+  isActive         Boolean  @default(true) @map("is_active")
+  monthlyLeadQuota Int      @default(10) @map("monthly_lead_quota")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  providerServices   ProviderService[]
+  leadAssignments    LeadAssignment[]
+  monthlyUsages      MonthlyProviderUsage[]
+  lastAssignedStates AllocationState[]
+
+  @@index([isActive])
+  @@map("providers")
+}
+
+model ProviderService {
+  id         String   @id @default(cuid())
+  providerId String   @map("provider_id")
+  serviceId  String   @map("service_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  service  Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([providerId, serviceId])
+  @@index([serviceId])
+  @@index([providerId])
+  @@map("provider_services")
+}
+
+model Lead {
+  id           String     @id @default(cuid())
+  customerName String     @map("customer_name")
+  mobileNumber String     @map("mobile_number")
+  city         String
+  serviceId    String     @map("service_id")
+  description  String     @db.Text
+  status       LeadStatus @default(PENDING_ALLOCATION)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  service     Service          @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  assignments LeadAssignment[]
+
+  @@unique([mobileNumber, serviceId])
+  @@index([serviceId, status])
+  @@index([status, createdAt])
+  @@index([mobileNumber])
+  @@map("leads")
+}
+
+model LeadAssignment {
+  id         String               @id @default(cuid())
+  leadId     String               @map("lead_id")
+  providerId String               @map("provider_id")
+  assignedAt DateTime             @default(now()) @map("assigned_at")
+  status     LeadAssignmentStatus @default(ASSIGNED)
+
+  lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([leadId, providerId])
+  @@index([providerId, assignedAt])
+  @@index([leadId])
+  @@index([status])
+  @@map("lead_assignments")
+}
+
+model AllocationState {
+  id                     String   @id @default(cuid())
+  serviceId              String   @unique @map("service_id")
+  lastAssignedProviderId String?  @map("last_assigned_provider_id")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  service              Service   @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  lastAssignedProvider Provider? @relation(fields: [lastAssignedProviderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([lastAssignedProviderId])
+  @@map("allocation_states")
+}
+
+model MonthlyProviderUsage {
+  id                 String   @id @default(cuid())
+  providerId         String   @map("provider_id")
+  periodStart        DateTime @map("period_start") @db.Date
+  periodEnd          DateTime @map("period_end") @db.Date
+  allocatedLeadCount Int      @default(0) @map("allocated_lead_count")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([providerId, periodStart])
+  @@index([periodStart, periodEnd])
+  @@map("monthly_provider_usages")
+}
