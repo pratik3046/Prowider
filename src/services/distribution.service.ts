@@ -6,18 +6,20 @@ import {
   LeadStatus,
   Prisma,
 } from "@prisma/client";
+import { logStructured } from "@/lib/logger";
 import { getPrismaClient } from "@/lib/prisma";
+import { recordAuditLog } from "@/services/audit.service";
 import {
   getUtcMonthWindow,
   selectOptionalProvidersRoundRobin,
   SERVICE_ALLOCATION_RULES,
 } from "@/services/distribution-rules";
-import { publishRealtimeEventsAsync } from "@/services/realtime-emitter";
+import { enqueueOutboxEvent } from "@/services/outbox.service";
 
-const MAX_ALLOCATION_RETRIES = 4;
+const MAX_ALLOCATION_RETRIES = 5;
 const BASE_RETRY_DELAY_MS = 40;
 const TX_OPTIONS = {
-  maxWait: 20_000,
+  maxWait: 30_000,
   timeout: 30_000,
 } as const;
 
@@ -39,12 +41,23 @@ export type AllocationOutcome =
       leadId: string;
     };
 
+export interface AllocateLeadHooks {
+  afterQuotaReserved?: () => Promise<void> | void;
+  afterAssignmentsCreated?: () => Promise<void> | void;
+  beforeCommit?: () => Promise<void> | void;
+}
+
 export interface AllocateLeadOptions {
   /**
    * Optional reference date for determining the UTC calendar-month quota window.
    * Intended strictly for internal/automated period-boundary verification.
    */
   referenceDate?: Date;
+  /**
+   * Optional internal lifecycle hooks for rollback/failure-injection tests.
+   * Never passed from HTTP routes or production callers.
+   */
+  hooks?: AllocateLeadHooks;
 }
 
 class RetryableAllocationError extends Error {
@@ -121,6 +134,7 @@ async function recordFailureOutsideTransaction(
 async function persistPendingReason(
   tx: Prisma.TransactionClient,
   leadId: string,
+  serviceId: string,
   reason: AllocationFailureReason,
   attemptedAt: Date
 ): Promise<AllocationOutcome> {
@@ -132,6 +146,29 @@ async function persistPendingReason(
       allocationAttemptedAt: attemptedAt,
     },
   });
+
+  await enqueueOutboxEvent(tx, {
+    eventType: "lead:pending",
+    aggregateType: "LEAD",
+    aggregateId: leadId,
+    payload: {
+      type: "lead:pending",
+      leadId,
+      serviceId,
+      reason,
+      timestamp: attemptedAt.toISOString(),
+    },
+  });
+
+  await recordAuditLog(
+    {
+      action: "allocation.pending",
+      resourceType: "LEAD",
+      resourceId: leadId,
+      metadata: { serviceId, reason },
+    },
+    tx
+  );
 
   return {
     outcome: "PENDING_ALLOCATION",
@@ -196,6 +233,11 @@ export async function allocateLead(
       leadId,
       AllocationFailureReason.PROVIDER_SERVICE_MISMATCH
     );
+    logStructured("warn", "allocation.pending", {
+      leadId,
+      serviceId: leadMeta.serviceId,
+      reason: AllocationFailureReason.PROVIDER_SERVICE_MISMATCH,
+    });
     return {
       outcome: "PENDING_ALLOCATION",
       leadId,
@@ -263,6 +305,7 @@ export async function allocateLead(
           return persistPendingReason(
             tx,
             leadId,
+            lead.service_id,
             AllocationFailureReason.PROVIDER_SERVICE_MISMATCH,
             now
           );
@@ -302,6 +345,7 @@ export async function allocateLead(
             return persistPendingReason(
               tx,
               leadId,
+              lead.service_id,
               AllocationFailureReason.PROVIDER_SERVICE_MISMATCH,
               now
             );
@@ -310,6 +354,7 @@ export async function allocateLead(
             return persistPendingReason(
               tx,
               leadId,
+              lead.service_id,
               AllocationFailureReason.MANDATORY_PROVIDER_INACTIVE,
               now
             );
@@ -318,6 +363,7 @@ export async function allocateLead(
             return persistPendingReason(
               tx,
               leadId,
+              lead.service_id,
               AllocationFailureReason.UNKNOWN_ALLOCATION_ERROR,
               now
             );
@@ -379,6 +425,7 @@ export async function allocateLead(
             return persistPendingReason(
               tx,
               leadId,
+              lead.service_id,
               AllocationFailureReason.MANDATORY_PROVIDER_QUOTA_EXHAUSTED,
               now
             );
@@ -416,6 +463,7 @@ export async function allocateLead(
           return persistPendingReason(
             tx,
             leadId,
+            lead.service_id,
             AllocationFailureReason.INSUFFICIENT_OPTIONAL_PROVIDERS,
             now
           );
@@ -435,6 +483,7 @@ export async function allocateLead(
           return persistPendingReason(
             tx,
             leadId,
+            lead.service_id,
             AllocationFailureReason.UNKNOWN_ALLOCATION_ERROR,
             now
           );
@@ -474,6 +523,10 @@ export async function allocateLead(
           );
         }
 
+        if (options.hooks?.afterQuotaReserved) {
+          await options.hooks.afterQuotaReserved();
+        }
+
         // 9. Create exactly 3 LeadAssignment rows.
         const assignmentResult = await tx.leadAssignment.createMany({
           data: selectedProviderIds.map((providerId) => ({
@@ -490,6 +543,10 @@ export async function allocateLead(
           );
         }
 
+        if (options.hooks?.afterAssignmentsCreated) {
+          await options.hooks.afterAssignmentsCreated();
+        }
+
         // 10. Advance the persistent round-robin cursor to the last selected optional provider.
         const newCursorProviderId =
           selectedOptionalIds[selectedOptionalIds.length - 1] ?? null;
@@ -501,7 +558,7 @@ export async function allocateLead(
           },
         });
 
-        // 11. Mark the lead ALLOCATED and clear any prior failure reason.
+        // 11. Mark the lead ALLOCATED, enqueue outbox event, and write audit log atomically.
         await tx.lead.update({
           where: { id: leadId },
           data: {
@@ -510,6 +567,37 @@ export async function allocateLead(
             allocationAttemptedAt: now,
           },
         });
+
+        await enqueueOutboxEvent(tx, {
+          eventType: "lead:allocated",
+          aggregateType: "LEAD",
+          aggregateId: leadId,
+          payload: {
+            type: "lead:allocated",
+            leadId,
+            serviceId: lead.service_id,
+            providerIds: selectedProviderIds,
+            timestamp: now.toISOString(),
+          },
+        });
+
+        await recordAuditLog(
+          {
+            action: "allocation.succeeded",
+            resourceType: "LEAD",
+            resourceId: leadId,
+            metadata: {
+              serviceId: lead.service_id,
+              providerIds: selectedProviderIds,
+              periodStart: window.periodStartIso,
+            },
+          },
+          tx
+        );
+
+        if (options.hooks?.beforeCommit) {
+          await options.hooks.beforeCommit();
+        }
 
         return {
           outcome: "ALLOCATED",
@@ -520,49 +608,33 @@ export async function allocateLead(
         };
       }, TX_OPTIONS);
 
-      // Transaction has committed; emit events strictly outside the DB transaction.
-      const timestamp = new Date().toISOString();
+      // Transaction has committed; log outcome outside the DB transaction.
       if (result.outcome === "ALLOCATED" && !result.alreadyAllocated) {
-        publishRealtimeEventsAsync([
-          {
-            type: "lead:allocated",
-            leadId: result.leadId,
-            serviceId: leadMeta.serviceId,
-            providerIds: result.assignedProviderIds,
-            timestamp,
-          },
-          {
-            type: "provider:quota_updated",
-            providerIds: result.assignedProviderIds,
-            periodStart: window.periodStartIso,
-            timestamp,
-          },
-          {
-            type: "dashboard:refresh",
-            scope: "all",
-            timestamp,
-          },
-        ]);
-      } else if (result.outcome === "PENDING_ALLOCATION") {
-        publishRealtimeEventsAsync([
-          {
-            type: "lead:pending",
-            leadId: result.leadId,
-            serviceId: leadMeta.serviceId,
-            reason: result.reason,
-            timestamp,
-          },
-          {
-            type: "dashboard:refresh",
-            scope: "leads",
-            timestamp,
-          },
-        ]);
+        logStructured("info", "allocation.succeeded", {
+          leadId: result.leadId,
+          serviceId: leadMeta.serviceId,
+          providerIds: result.assignedProviderIds,
+          periodStart: window.periodStartIso,
+          attempt: attempt + 1,
+        });
       }
 
       return result;
     } catch (error) {
+      const errorCode =
+        error instanceof Prisma.PrismaClientKnownRequestError
+          ? error.code
+          : error instanceof Error
+            ? error.name
+            : "UnknownError";
+
       if (isRetryableTransactionError(error) && attempt < MAX_ALLOCATION_RETRIES - 1) {
+        logStructured("warn", "allocation.retry", {
+          leadId,
+          serviceId: leadMeta.serviceId,
+          attempt: attempt + 1,
+          errorCode,
+        });
         await sleepWithJitter(attempt);
         continue;
       }
@@ -571,22 +643,15 @@ export async function allocateLead(
         ? AllocationFailureReason.ALLOCATION_CONCURRENCY_FAILURE
         : AllocationFailureReason.UNKNOWN_ALLOCATION_ERROR;
 
-      console.error(
-        "Lead allocation failed:",
+      logStructured("error", "allocation.failed", {
+        leadId,
+        serviceId: leadMeta.serviceId,
         reason,
-        error instanceof Error ? error.name : "UnknownError"
-      );
+        errorCode,
+        attempt: attempt + 1,
+      });
 
       await recordFailureOutsideTransaction(leadId, reason);
-      publishRealtimeEventsAsync([
-        {
-          type: "lead:pending",
-          leadId,
-          serviceId: leadMeta.serviceId,
-          reason,
-          timestamp: new Date().toISOString(),
-        },
-      ]);
       return {
         outcome: "PENDING_ALLOCATION",
         leadId,
@@ -599,15 +664,6 @@ export async function allocateLead(
     leadId,
     AllocationFailureReason.ALLOCATION_CONCURRENCY_FAILURE
   );
-  publishRealtimeEventsAsync([
-    {
-      type: "lead:pending",
-      leadId,
-      serviceId: leadMeta.serviceId,
-      reason: AllocationFailureReason.ALLOCATION_CONCURRENCY_FAILURE,
-      timestamp: new Date().toISOString(),
-    },
-  ]);
   return {
     outcome: "PENDING_ALLOCATION",
     leadId,

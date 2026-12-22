@@ -58,7 +58,6 @@ export function EnquiryForm({
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Synchronous guard prevents accidental rapid double submissions before state re-renders.
   const submittingRef = useRef(false);
 
   async function retryLoadServices() {
@@ -211,22 +210,18 @@ export function EnquiryForm({
   const formDisabled = isSubmitting || Boolean(servicesError) || noServicesAvailable;
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      noValidate
-      className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
-    >
+    <div className="flex flex-col gap-4">
       {servicesError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-fg"
         >
           <span>{servicesError}</span>
           <button
             type="button"
             onClick={retryLoadServices}
             disabled={isLoadingServices}
-            className="rounded-md border border-rose-300 bg-white px-3 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+            className="rounded-control border border-danger-border bg-surface px-3 py-1 text-xs font-medium text-danger-fg transition-colors duration-150 hover:bg-danger-bg disabled:opacity-60"
           >
             {isLoadingServices ? "Retrying..." : "Retry"}
           </button>
@@ -236,7 +231,7 @@ export function EnquiryForm({
       {noServicesAvailable && (
         <div
           role="alert"
-          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          className="rounded-card border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg"
         >
           No services are currently available for enquiries. Please check back
           later.
@@ -247,22 +242,22 @@ export function EnquiryForm({
         <div
           role="status"
           aria-live="polite"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+          className="flex flex-col gap-2 rounded-card border border-success-border bg-success-bg p-4"
         >
-          <p className="font-medium">{submitSuccess.message}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-800">
-            <span>
-              Reference ID:{" "}
-              <span className="font-mono">{submitSuccess.leadId}</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-success-fg">
+              {submitSuccess.message}
             </span>
-            <span>
-              Status:{" "}
-              <span className="font-medium">
-                {submitSuccess.status === "ALLOCATED"
-                  ? "Allocated"
-                  : "Pending Allocation"}
-              </span>
+            <span className="inline-flex items-center rounded-pill border border-success-border bg-surface px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-success-fg">
+              {submitSuccess.status === "ALLOCATED" ? "Allocated" : "Pending"}
             </span>
+          </div>
+          <p className="text-xs text-success-fg tabular-nums">
+            Reference{" "}
+            <span className="font-mono">{submitSuccess.leadId}</span>
+            {submitSuccess.status === "ALLOCATED"
+              ? " · Assigned to 3 active providers."
+              : " · Queued for allocation."}
           </p>
         </div>
       )}
@@ -271,200 +266,201 @@ export function EnquiryForm({
         <div
           role="alert"
           aria-live="assertive"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="rounded-card border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-fg"
         >
           {submitError}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label
-            htmlFor="customerName"
-            className="block text-sm font-medium text-slate-700"
-          >
-            Customer Name <span className="text-rose-600">*</span>
-          </label>
-          <input
-            id="customerName"
-            name="customerName"
-            type="text"
-            autoComplete="name"
-            required
-            maxLength={ENQUIRY_LIMITS.customerNameMax}
-            value={values.customerName}
-            onChange={handleChange}
-            disabled={isSubmitting}
-            aria-invalid={Boolean(fieldErrors.customerName)}
-            aria-describedby={
-              fieldErrors.customerName ? "customerName-error" : undefined
-            }
-            placeholder="Enter your full name"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 disabled:bg-slate-50 disabled:text-slate-500"
-          />
-          {fieldErrors.customerName && (
-            <p id="customerName-error" className="text-xs text-rose-600">
-              {fieldErrors.customerName}
-            </p>
-          )}
-        </div>
+      <section className="rounded-card border border-border bg-surface p-5 sm:p-8">
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="customerName"
+                className="text-sm font-medium text-text"
+              >
+                Customer Name
+              </label>
+              <input
+                id="customerName"
+                name="customerName"
+                type="text"
+                autoComplete="name"
+                required
+                maxLength={ENQUIRY_LIMITS.customerNameMax}
+                value={values.customerName}
+                onChange={handleChange}
+                disabled={isSubmitting}
+                aria-invalid={Boolean(fieldErrors.customerName)}
+                aria-describedby={
+                  fieldErrors.customerName ? "customerName-error" : undefined
+                }
+                placeholder="e.g. Priya Sharma"
+                className="h-11 w-full rounded-control border border-border bg-surface px-3 text-base text-text placeholder:text-text-subtle transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:bg-surface-subtle disabled:text-text-muted sm:h-10 sm:text-sm"
+              />
+              {fieldErrors.customerName && (
+                <p id="customerName-error" className="text-xs text-danger-fg">
+                  {fieldErrors.customerName}
+                </p>
+              )}
+            </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="mobileNumber"
-            className="block text-sm font-medium text-slate-700"
-          >
-            Mobile Number <span className="text-rose-600">*</span>
-          </label>
-          <input
-            id="mobileNumber"
-            name="mobileNumber"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            required
-            maxLength={25}
-            value={values.mobileNumber}
-            onChange={handleChange}
-            disabled={isSubmitting}
-            aria-invalid={Boolean(fieldErrors.mobileNumber)}
-            aria-describedby={
-              fieldErrors.mobileNumber
-                ? "mobileNumber-error"
-                : "mobileNumber-hint"
-            }
-            placeholder="+91 98765 43210"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 disabled:bg-slate-50 disabled:text-slate-500"
-          />
-          {fieldErrors.mobileNumber ? (
-            <p id="mobileNumber-error" className="text-xs text-rose-600">
-              {fieldErrors.mobileNumber}
-            </p>
-          ) : (
-            <p id="mobileNumber-hint" className="text-xs text-slate-500">
-              Indian mobile format (e.g., 9876543210 or +91 98765 43210)
-            </p>
-          )}
-        </div>
-      </div>
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="mobileNumber"
+                className="text-sm font-medium text-text"
+              >
+                Mobile Number
+              </label>
+              <input
+                id="mobileNumber"
+                name="mobileNumber"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                required
+                maxLength={25}
+                value={values.mobileNumber}
+                onChange={handleChange}
+                disabled={isSubmitting}
+                aria-invalid={Boolean(fieldErrors.mobileNumber)}
+                aria-describedby={
+                  fieldErrors.mobileNumber
+                    ? "mobileNumber-error"
+                    : "mobileNumber-hint"
+                }
+                placeholder="10-digit mobile number"
+                className="h-11 w-full rounded-control border border-border bg-surface px-3 text-base text-text placeholder:text-text-subtle tabular-nums transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:bg-surface-subtle disabled:text-text-muted sm:h-10 sm:text-sm"
+              />
+              {fieldErrors.mobileNumber ? (
+                <p id="mobileNumber-error" className="text-xs text-danger-fg">
+                  {fieldErrors.mobileNumber}
+                </p>
+              ) : (
+                <p id="mobileNumber-hint" className="text-xs text-text-muted">
+                  Indian mobile format (e.g. 9876543210 or +91 98765 43210)
+                </p>
+              )}
+            </div>
+          </div>
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label
-            htmlFor="city"
-            className="block text-sm font-medium text-slate-700"
-          >
-            City <span className="text-rose-600">*</span>
-          </label>
-          <input
-            id="city"
-            name="city"
-            type="text"
-            autoComplete="address-level2"
-            required
-            maxLength={ENQUIRY_LIMITS.cityMax}
-            value={values.city}
-            onChange={handleChange}
-            disabled={isSubmitting}
-            aria-invalid={Boolean(fieldErrors.city)}
-            aria-describedby={fieldErrors.city ? "city-error" : undefined}
-            placeholder="Enter your city"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 disabled:bg-slate-50 disabled:text-slate-500"
-          />
-          {fieldErrors.city && (
-            <p id="city-error" className="text-xs text-rose-600">
-              {fieldErrors.city}
-            </p>
-          )}
-        </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="city" className="text-sm font-medium text-text">
+                City
+              </label>
+              <input
+                id="city"
+                name="city"
+                type="text"
+                autoComplete="address-level2"
+                required
+                maxLength={ENQUIRY_LIMITS.cityMax}
+                value={values.city}
+                onChange={handleChange}
+                disabled={isSubmitting}
+                aria-invalid={Boolean(fieldErrors.city)}
+                aria-describedby={fieldErrors.city ? "city-error" : undefined}
+                placeholder="e.g. Bengaluru"
+                className="h-11 w-full rounded-control border border-border bg-surface px-3 text-base text-text placeholder:text-text-subtle transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:bg-surface-subtle disabled:text-text-muted sm:h-10 sm:text-sm"
+              />
+              {fieldErrors.city && (
+                <p id="city-error" className="text-xs text-danger-fg">
+                  {fieldErrors.city}
+                </p>
+              )}
+            </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="serviceId"
-            className="block text-sm font-medium text-slate-700"
-          >
-            Service Type <span className="text-rose-600">*</span>
-          </label>
-          <select
-            id="serviceId"
-            name="serviceId"
-            required
-            value={values.serviceId}
-            onChange={handleChange}
-            disabled={formDisabled}
-            aria-invalid={Boolean(fieldErrors.serviceId)}
-            aria-describedby={
-              fieldErrors.serviceId ? "serviceId-error" : undefined
-            }
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 disabled:bg-slate-50 disabled:text-slate-500"
-          >
-            <option value="">Select a service</option>
-            {services.map((service) => (
-              <option key={service.id} value={service.id}>
-                {service.name}
-              </option>
-            ))}
-          </select>
-          {fieldErrors.serviceId && (
-            <p id="serviceId-error" className="text-xs text-rose-600">
-              {fieldErrors.serviceId}
-            </p>
-          )}
-        </div>
-      </div>
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="serviceId"
+                className="text-sm font-medium text-text"
+              >
+                Service Type
+              </label>
+              <select
+                id="serviceId"
+                name="serviceId"
+                required
+                value={values.serviceId}
+                onChange={handleChange}
+                disabled={formDisabled}
+                aria-invalid={Boolean(fieldErrors.serviceId)}
+                aria-describedby={
+                  fieldErrors.serviceId ? "serviceId-error" : undefined
+                }
+                className="h-11 w-full rounded-control border border-border bg-surface px-3 text-base text-text transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:bg-surface-subtle disabled:text-text-muted sm:h-10 sm:text-sm"
+              >
+                <option value="">Select a service</option>
+                {services.map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.serviceId && (
+                <p id="serviceId-error" className="text-xs text-danger-fg">
+                  {fieldErrors.serviceId}
+                </p>
+              )}
+            </div>
+          </div>
 
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <label
-            htmlFor="description"
-            className="block text-sm font-medium text-slate-700"
-          >
-            Description of Requirement <span className="text-rose-600">*</span>
-          </label>
-          <span className="text-xs text-slate-500">
-            {values.description.length} / {ENQUIRY_LIMITS.descriptionMax}
-          </span>
-        </div>
-        <textarea
-          id="description"
-          name="description"
-          rows={4}
-          required
-          maxLength={ENQUIRY_LIMITS.descriptionMax}
-          value={values.description}
-          onChange={handleChange}
-          disabled={isSubmitting}
-          aria-invalid={Boolean(fieldErrors.description)}
-          aria-describedby={
-            fieldErrors.description ? "description-error" : "description-hint"
-          }
-          placeholder="Briefly describe the service you need..."
-          className="w-full resize-y rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 disabled:bg-slate-50 disabled:text-slate-500"
-        />
-        {fieldErrors.description ? (
-          <p id="description-error" className="text-xs text-rose-600">
-            {fieldErrors.description}
-          </p>
-        ) : (
-          <p id="description-hint" className="text-xs text-slate-500">
-            Minimum {ENQUIRY_LIMITS.descriptionMin} characters.
-          </p>
-        )}
-      </div>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="description"
+                className="text-sm font-medium text-text"
+              >
+                Description
+              </label>
+              <span className="text-xs text-text-muted tabular-nums">
+                {values.description.length} / {ENQUIRY_LIMITS.descriptionMax}
+              </span>
+            </div>
+            <textarea
+              id="description"
+              name="description"
+              rows={4}
+              required
+              maxLength={ENQUIRY_LIMITS.descriptionMax}
+              value={values.description}
+              onChange={handleChange}
+              disabled={isSubmitting}
+              aria-invalid={Boolean(fieldErrors.description)}
+              aria-describedby={
+                fieldErrors.description
+                  ? "description-error"
+                  : "description-hint"
+              }
+              placeholder="Briefly describe the issue, preferred timing, or site details..."
+              className="w-full resize-y rounded-control border border-border bg-surface p-3 text-base text-text placeholder:text-text-subtle transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:bg-surface-subtle disabled:text-text-muted sm:text-sm"
+            />
+            {fieldErrors.description ? (
+              <p id="description-error" className="text-xs text-danger-fg">
+                {fieldErrors.description}
+              </p>
+            ) : (
+              <p id="description-hint" className="text-xs text-text-muted">
+                Minimum {ENQUIRY_LIMITS.descriptionMin} characters. One active
+                enquiry per mobile number and service.
+              </p>
+            )}
+          </div>
 
-      <div className="flex flex-col-reverse items-stretch justify-between gap-3 pt-2 sm:flex-row sm:items-center">
-        <p className="text-xs text-slate-500">
-          One active enquiry is allowed per mobile number and service.
-        </p>
-        <button
-          type="submit"
-          disabled={formDisabled}
-          aria-busy={isSubmitting}
-          className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:bg-slate-400"
-        >
-          {isSubmitting ? "Submitting..." : "Submit Enquiry"}
-        </button>
-      </div>
-    </form>
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={formDisabled}
+              aria-busy={isSubmitting}
+              className="inline-flex h-11 w-full items-center justify-center rounded-control bg-primary text-sm font-medium text-primary-fg transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-text-subtle"
+            >
+              {isSubmitting ? "Submitting..." : "Submit Service Request"}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
   );
 }

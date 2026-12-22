@@ -12,6 +12,7 @@ import {
 import { DUMMY_PASSWORD_HASH, verifyPassword } from "@/lib/password";
 import { getPrismaClient } from "@/lib/prisma";
 import { checkAuthRateLimit } from "@/lib/rate-limit";
+import { recordAuditLog } from "@/services/audit.service";
 import type { ApiErrorResponse, ApiSuccessResponse } from "@/types/enquiry";
 import type { AuthenticatedUser } from "@/types/admin";
 import { loginSchema } from "@/validators/admin.schema";
@@ -123,6 +124,13 @@ export async function POST(request: Request) {
     }
 
     const session = await createAdminSession(user.id);
+
+    await recordAuditLog({
+      actorId: user.id,
+      action: "admin.login",
+      resourceType: "ADMIN_USER",
+      resourceId: user.id,
+    });
 
     const safeUser: AuthenticatedUser = {
       id: user.id,

@@ -1,0 +1,212 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Request a Service — Prowider</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="03bdef338f34efc0===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'bg': '#fafafa',
+        'surface': '#ffffff',
+        'surface-subtle': '#f4f4f5',
+        'border': '#e4e4e7',
+        'border-strong': '#d4d4d8',
+        'text': '#09090b',
+        'text-muted': '#52525b',
+        'text-subtle': '#71717a',
+        'primary': '#18181b',
+        'primary-hover': '#27272a',
+        'primary-fg': '#ffffff',
+        'success-bg': '#ecfdf5',
+        'success-fg': '#047857',
+        'success-border': '#a7f3d0',
+        'warning-bg': '#fffbeb',
+        'warning-fg': '#b45309',
+        'warning-border': '#fde68a',
+        'danger-bg': '#fef2f2',
+        'danger-fg': '#b91c1c',
+        'danger-border': '#fecaca',
+        'info-bg': '#eff6ff',
+        'info-fg': '#1d4ed8',
+        'info-border': '#bfdbfe',
+      },
+      borderRadius: {
+        'control': '8px',
+        'DEFAULT': '8px',
+        'card': '12px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'section': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'meta': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'page-title': ['24px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'section-heading': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'metric-value': ['30px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-mobile': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'label-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'meta-xs': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'micro-label': ['12px', { lineHeight: '16px', letterSpacing: '0.05em', fontWeight: '600' }],
+        'mono-xs': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-bg text-text font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+    <!-- Public Minimal Header (56px) -->
+    <header class="h-14 bg-surface border-b border-border">
+      <div class="max-w-2xl mx-auto h-full px-4 flex items-center justify-between">
+        <a href="#" class="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 rounded-control px-1 py-1">
+          <span class="w-5 h-5 rounded-control bg-primary text-primary-fg inline-flex items-center justify-center font-title text-meta-xs">P</span>
+          <span data-design-text-token="section-heading" class="font-section text-section-heading text-text">Prowider</span>
+        </a>
+        <a href="#" class="inline-flex items-center justify-center h-11 px-3 rounded-control font-label text-label-md text-text-muted hover:text-text transition-colors duration-state-change">
+          <span data-design-text-token="label-md">Admin</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Form Container -->
+    <main class="flex-1 w-full max-w-2xl mx-auto px-4 py-5 sm:py-8 flex flex-col gap-5">
+      <!-- Back link + Title -->
+      <div class="flex flex-col gap-2">
+        <a href="#" class="inline-flex items-center gap-1 w-fit min-h-[44px] font-label text-label-md text-text-muted hover:text-text transition-colors duration-state-change">
+          <span data-design-text-token="label-md">← Back to Prowider</span>
+        </a>
+        <h1 data-design-text-token="page-title" class="font-title text-page-title text-text">Request a Service</h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-text-muted">
+          Tell us what you need and we will match your enquiry with active providers.
+        </p>
+      </div>
+
+      <!-- Success Status Banner (Hidden until submitted, or toggled for preview) -->
+      <div id="success-banner" role="status" aria-live="polite" class="hidden bg-success-bg border border-success-border rounded-card p-4 flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-success-fg">Enquiry submitted</span>
+          <span class="inline-flex items-center rounded-pill bg-surface text-success-fg border border-success-border px-2.5 py-0.5 font-meta text-micro-label uppercase">Allocated</span>
+        </div>
+        <p data-design-text-token="meta-xs" class="font-meta text-meta-xs text-success-fg tabular-nums">
+          Reference <span class="font-mono">LD-2026-8492</span> · Assigned to 3 active providers.
+        </p>
+      </div>
+
+      <!-- Single Form Card -->
+      <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-card p-5 sm:p-8">
+        <form id="enquiry-form" class="flex flex-col gap-4" novalidate>
+          <!-- Row 1: Customer Name & Mobile Number -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-text">Customer Name</span>
+              <input type="text" name="customerName" placeholder="e.g. Priya Sharma" required class="h-11 sm:h-10 w-full rounded-control border border-border bg-surface px-3 font-body text-body-mobile sm:text-body-md text-text placeholder:text-text-subtle focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 transition-colors duration-state-change">
+            </label>
+
+            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-text">Mobile Number</span>
+              <input type="tel" inputmode="numeric" name="mobile" placeholder="10-digit mobile number" required class="h-11 sm:h-10 w-full rounded-control border border-border bg-surface px-3 font-body text-body-mobile sm:text-body-md text-text placeholder:text-text-subtle tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 transition-colors duration-state-change">
+            </label>
+          </div>
+
+          <!-- Row 2: City & Service Type -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-text">City</span>
+              <input type="text" name="city" placeholder="e.g. Bengaluru" required class="h-11 sm:h-10 w-full rounded-control border border-border bg-surface px-3 font-body text-body-mobile sm:text-body-md text-text placeholder:text-text-subtle focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 transition-colors duration-state-change">
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-text">Service Type</span>
+              <select name="serviceType" required class="h-11 sm:h-10 w-full rounded-control border border-border bg-surface px-3 font-body text-body-mobile sm:text-body-md text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 transition-colors duration-state-change">
+                <option value>Select a service</option>
+                <option value="plumbing">Plumbing &amp; Leak Repair</option>
+                <option value="electrical">Electrical Installation</option>
+                <option value="hvac">AC &amp; HVAC Servicing</option>
+                <option value="cleaning">Home Deep Cleaning</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- Row 3: Description with live 0 / 1000 counter -->
+          <label class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-text">Description</span>
+              <span id="char-count" data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted tabular-nums">0 / 1000</span>
+            </div>
+            <textarea id="description-input" name="description" rows="4" maxlength="1000" placeholder="Briefly describe the issue, preferred timing, or site details..." class="w-full rounded-control border border-border bg-surface p-3 font-body text-body-mobile sm:text-body-md text-text placeholder:text-text-subtle focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 transition-colors duration-state-change"></textarea>
+          </label>
+
+          <!-- Submit Button -->
+          <div class="pt-2">
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="inline-flex items-center justify-center h-11 w-full rounded-control bg-primary text-primary-fg hover:bg-primary-hover transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:ring-offset-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Submit Service Request</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var textarea = document.getElementById('description-input');
+      var counter = document.getElementById('char-count');
+      var form = document.getElementById('enquiry-form');
+      var banner = document.getElementById('success-banner');
+
+      if (textarea && counter) {
+        textarea.addEventListener('input', function () {
+          counter.textContent = textarea.value.length + ' / 1000';
+        });
+      }
+
+      if (form && banner) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          banner.classList.remove('hidden');
+          banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

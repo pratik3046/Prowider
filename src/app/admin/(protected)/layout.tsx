@@ -20,21 +20,19 @@ export default async function ProtectedAdminLayout({
 
   if (user.role !== UserRole.ADMIN) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6 py-16 text-center">
-        <div className="space-y-4 rounded-xl border border-rose-200 bg-white p-8 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-widest text-rose-600">
+      <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center bg-bg px-6 py-16 text-center">
+        <div className="flex flex-col items-center gap-4 rounded-card border border-danger-border bg-surface p-8">
+          <p className="text-xs font-semibold uppercase tracking-widest text-danger-fg">
             403 &middot; Forbidden
           </p>
-          <h1 className="text-xl font-semibold text-slate-900">
-            Access Denied
-          </h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-xl font-semibold text-text">Access Denied</h1>
+          <p className="text-sm text-text-muted">
             Your account does not have administrator permissions to view this
             dashboard.
           </p>
           <Link
             href="/"
-            className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            className="inline-flex h-10 items-center justify-center rounded-control bg-primary px-4 text-sm font-medium text-primary-fg transition-colors duration-150 hover:bg-primary-hover"
           >
             Return to Home
           </Link>

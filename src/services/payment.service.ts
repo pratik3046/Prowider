@@ -6,8 +6,11 @@ import {
   SubscriptionStatus,
   WebhookEventStatus,
 } from "@prisma/client";
+import { logStructured } from "@/lib/logger";
 import { getPrismaClient } from "@/lib/prisma";
 import { getSubscriptionPlan } from "@/lib/subscription-plans";
+import { recordAuditLog } from "@/services/audit.service";
+import { enqueueOutboxEvent } from "@/services/outbox.service";
 import type { PaginatedResponse } from "@/types/admin";
 import type {
   AdminPaymentDetail,
@@ -20,9 +23,33 @@ import type {
 } from "@/validators/payment.schema";
 
 const TX_OPTIONS = {
-  maxWait: 15_000,
-  timeout: 20_000,
+  maxWait: 20_000,
+  timeout: 25_000,
 } as const;
+
+const MAX_WEBHOOK_RETRIES = 4;
+const BASE_RETRY_DELAY_MS = 40;
+
+function isRetryableWebhookTxError(error: unknown): boolean {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2034" || error.code === "P2028") {
+      return true;
+    }
+  }
+  const msg = error instanceof Error ? error.message.toLowerCase() : "";
+  return (
+    msg.includes("40001") ||
+    msg.includes("40p01") ||
+    msg.includes("deadlock detected") ||
+    msg.includes("could not serialize access")
+  );
+}
+
+async function sleepWithJitter(attempt: number): Promise<void> {
+  const delay = BASE_RETRY_DELAY_MS * Math.pow(2, attempt);
+  const jitter = Math.floor(Math.random() * BASE_RETRY_DELAY_MS);
+  await new Promise((resolve) => setTimeout(resolve, delay + jitter));
+}
 
 export const SIMULATED_PAYMENT_METHOD = "SIMULATED_WEBHOOK";
 
@@ -150,6 +177,12 @@ export async function createPendingSubscriptionAndPayment(params: {
     return { subscription, payment };
   }, TX_OPTIONS);
 
+  logStructured("info", "payment.initiated", {
+    providerId: params.providerId,
+    subscriptionId: created.subscription.id,
+    paymentId: created.payment.id,
+  });
+
   return {
     ok: true,
     data: {
@@ -174,13 +207,15 @@ export async function createPendingSubscriptionAndPayment(params: {
 export async function processPaymentWebhook(params: {
   event: PaymentWebhookInput;
   rawBody: string;
+  hooks?: { beforeCommit?: () => Promise<void> | void };
 }): Promise<WebhookProcessingResult> {
-  const { event, rawBody } = params;
+  const { event, rawBody, hooks } = params;
   const prisma = getPrismaClient();
   const payloadHash = hashRawPayload(rawBody);
 
-  try {
-    return await prisma.$transaction(async (tx): Promise<WebhookProcessingResult> => {
+  for (let attempt = 0; attempt < MAX_WEBHOOK_RETRIES; attempt++) {
+    try {
+      const result = await prisma.$transaction(async (tx): Promise<WebhookProcessingResult> => {
       // 1. Claim unique webhook event ID atomically (blocks same-event concurrent duplicates).
       const claimed = await tx.$queryRaw<Array<{ id: string }>>`
         INSERT INTO webhook_events (
@@ -375,6 +410,50 @@ export async function processPaymentWebhook(params: {
           },
         });
 
+        await enqueueOutboxEvent(tx, {
+          eventType: "payment:success",
+          aggregateType: "PAYMENT",
+          aggregateId: payment.id,
+          payload: {
+            type: "payment:success",
+            paymentId: payment.id,
+            subscriptionId: subscription.id,
+            providerId: payment.provider_id,
+            webhookEventId: event.eventId,
+            timestamp: now.toISOString(),
+          },
+        });
+
+        await recordAuditLog(
+          {
+            action: "payment.succeeded",
+            resourceType: "PAYMENT",
+            resourceId: payment.id,
+            metadata: {
+              subscriptionId: subscription.id,
+              webhookEventId: event.eventId,
+            },
+          },
+          tx
+        );
+
+        await recordAuditLog(
+          {
+            action: "subscription.activated",
+            resourceType: "SUBSCRIPTION",
+            resourceId: subscription.id,
+            metadata: {
+              paymentId: payment.id,
+              expiryDate: expiryDate.toISOString(),
+            },
+          },
+          tx
+        );
+
+        if (hooks?.beforeCommit) {
+          await hooks.beforeCommit();
+        }
+
         return {
           status: 200,
           outcome: "ACTIVATED",
@@ -407,22 +486,84 @@ export async function processPaymentWebhook(params: {
         },
       });
 
+      await enqueueOutboxEvent(tx, {
+        eventType: "payment:failed",
+        aggregateType: "PAYMENT",
+        aggregateId: payment.id,
+        payload: {
+          type: "payment:failed",
+          paymentId: payment.id,
+          subscriptionId: subscription.id,
+          providerId: payment.provider_id,
+          webhookEventId: event.eventId,
+          timestamp: now.toISOString(),
+        },
+      });
+
+      await recordAuditLog(
+        {
+          action: "payment.failed",
+          resourceType: "PAYMENT",
+          resourceId: payment.id,
+          metadata: {
+            subscriptionId: subscription.id,
+            webhookEventId: event.eventId,
+          },
+        },
+        tx
+      );
+
+      if (hooks?.beforeCommit) {
+        await hooks.beforeCommit();
+      }
+
       return {
         status: 200,
         outcome: "MARKED_FAILED",
         message: "Payment marked as failed; subscription remains inactive.",
       };
     }, TX_OPTIONS);
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return {
-        status: 200,
-        outcome: "DUPLICATE_EVENT",
-        message: "Webhook event was already processed.",
-      };
+
+    logStructured("info", "webhook.processed", {
+      webhookEventId: event.eventId,
+      outcome: result.outcome,
+      attempt: attempt + 1,
+    });
+
+    return result;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        logStructured("info", "webhook.duplicate_detected", {
+          webhookEventId: event.eventId,
+          errorCode: "P2002",
+        });
+        return {
+          status: 200,
+          outcome: "DUPLICATE_EVENT",
+          message: "Webhook event was already processed.",
+        };
+      }
+
+      if (isRetryableWebhookTxError(error) && attempt < MAX_WEBHOOK_RETRIES - 1) {
+        logStructured("warn", "webhook.retry", {
+          webhookEventId: event.eventId,
+          attempt: attempt + 1,
+          errorCode:
+            error instanceof Prisma.PrismaClientKnownRequestError
+              ? error.code
+              : error instanceof Error
+                ? error.name
+                : "UnknownError",
+        });
+        await sleepWithJitter(attempt);
+        continue;
+      }
+
+      throw error;
     }
-    throw error;
   }
+
+  throw new Error("Webhook transaction retries exhausted.");
 }
 
 function buildPaymentsWhereClause(

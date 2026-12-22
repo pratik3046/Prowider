@@ -12,7 +12,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Leads | Prowider Admin",
+  title: "Leads — Prowider Admin",
 };
 
 export default async function AdminLeadsPage() {
@@ -28,16 +28,16 @@ export default async function AdminLeadsPage() {
   ]);
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Lead Management
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight text-text">
+          Leads
         </h1>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-text-muted">
           Search, filter, and inspect submitted enquiries, assigned providers,
           and recorded allocation reasons.
         </p>
-      </div>
+      </header>
 
       <LeadsTableClient
         initialData={initialData}

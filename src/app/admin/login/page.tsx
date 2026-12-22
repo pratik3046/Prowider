@@ -8,7 +8,7 @@ import { UserRole } from "@prisma/client";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Admin Sign In | Prowider",
+  title: "Admin Sign In — Prowider",
 };
 
 export default async function AdminLoginPage() {
@@ -18,16 +18,32 @@ export default async function AdminLoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-16">
-      <div className="space-y-6">
-        <div className="space-y-2 text-center">
-          <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+    <div className="flex min-h-screen flex-col bg-bg text-text">
+      <header className="h-14 border-b border-border bg-surface">
+        <div className="mx-auto flex h-full max-w-5xl items-center justify-between px-4 sm:px-6">
+          <Link
+            href="/"
+            className="flex items-center gap-2 rounded-control px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+          >
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-control bg-primary text-xs font-semibold text-primary-fg">
+              P
+            </span>
+            <span className="text-base font-semibold tracking-tight text-text">
+              Prowider
+            </span>
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 py-12">
+        <div className="flex flex-col gap-2 text-center">
+          <p className="text-xs font-semibold uppercase tracking-widest text-text-muted">
             Prowider Admin
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-text">
             Sign in to Dashboard
           </h1>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-text-muted">
             Administrator access is required to monitor providers, quotas, and
             leads.
           </p>
@@ -35,12 +51,12 @@ export default async function AdminLoginPage() {
 
         <AdminLoginForm />
 
-        <p className="text-center text-xs text-slate-500">
-          <Link href="/" className="hover:text-slate-800 hover:underline">
+        <p className="text-center text-xs text-text-muted">
+          <Link href="/" className="hover:text-text hover:underline">
             &larr; Back to Prowider
           </Link>
         </p>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

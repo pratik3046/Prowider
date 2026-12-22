@@ -9,19 +9,19 @@ export default function AdminError({
   return (
     <div
       role="alert"
-      className="space-y-4 rounded-xl border border-rose-200 bg-white p-8 shadow-sm"
+      className="flex flex-col items-start gap-4 rounded-card border border-danger-border bg-surface p-6 sm:p-8"
     >
-      <h1 className="text-lg font-semibold text-slate-900">
+      <h1 className="text-lg font-semibold text-text">
         Unable to load dashboard data
       </h1>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-text-muted">
         An unexpected error occurred while fetching data from the server. Please
         try again.
       </p>
       <button
         type="button"
         onClick={reset}
-        className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+        className="inline-flex h-10 items-center justify-center rounded-control bg-primary px-4 text-sm font-medium text-primary-fg transition-colors duration-150 hover:bg-primary-hover"
       >
         Retry
       </button>

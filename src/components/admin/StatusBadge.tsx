@@ -5,22 +5,25 @@ import {
 } from "@/lib/labels";
 
 const LEAD_STATUS_STYLES: Record<LeadStatus, string> = {
-  ALLOCATED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  PENDING_ALLOCATION: "bg-amber-50 text-amber-800 ring-amber-200",
-  ALLOCATION_FAILED: "bg-rose-50 text-rose-700 ring-rose-200",
+  ALLOCATED:
+    "bg-success-bg text-success-fg border-success-border",
+  PENDING_ALLOCATION:
+    "bg-warning-bg text-warning-fg border-warning-border",
+  ALLOCATION_FAILED:
+    "bg-danger-bg text-danger-fg border-danger-border",
 };
 
 const ASSIGNMENT_STATUS_STYLES: Record<LeadAssignmentStatus, string> = {
-  ASSIGNED: "bg-blue-50 text-blue-700 ring-blue-200",
-  ACCEPTED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  REJECTED: "bg-rose-50 text-rose-700 ring-rose-200",
-  EXPIRED: "bg-slate-100 text-slate-600 ring-slate-200",
+  ASSIGNED: "bg-info-bg text-info-fg border-info-border",
+  ACCEPTED: "bg-success-bg text-success-fg border-success-border",
+  REJECTED: "bg-danger-bg text-danger-fg border-danger-border",
+  EXPIRED: "bg-surface-subtle text-text-muted border-border",
 };
 
 export function LeadStatusBadge({ status }: { status: LeadStatus }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${LEAD_STATUS_STYLES[status]}`}
+      className={`inline-flex items-center rounded-pill border px-2.5 py-0.5 text-xs font-medium ${LEAD_STATUS_STYLES[status]}`}
     >
       {LEAD_STATUS_LABELS[status]}
     </span>
@@ -34,7 +37,7 @@ export function AssignmentStatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${ASSIGNMENT_STATUS_STYLES[status]}`}
+      className={`inline-flex items-center rounded-pill border px-2.5 py-0.5 text-xs font-medium ${ASSIGNMENT_STATUS_STYLES[status]}`}
     >
       {ASSIGNMENT_STATUS_LABELS[status]}
     </span>
@@ -44,16 +47,16 @@ export function AssignmentStatusBadge({
 export function ActiveStatusBadge({ isActive }: { isActive: boolean }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${
+      className={`inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-xs font-medium ${
         isActive
-          ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-          : "bg-slate-100 text-slate-600 ring-slate-300"
+          ? "bg-success-bg text-success-fg border-success-border"
+          : "bg-surface-subtle text-text-muted border-border"
       }`}
     >
       <span
         aria-hidden="true"
-        className={`h-1.5 w-1.5 rounded-full ${
-          isActive ? "bg-emerald-500" : "bg-slate-400"
+        className={`h-1.5 w-1.5 rounded-pill ${
+          isActive ? "bg-success-fg" : "bg-text-subtle"
         }`}
       />
       {isActive ? "Active" : "Inactive"}
@@ -63,17 +66,18 @@ export function ActiveStatusBadge({ isActive }: { isActive: boolean }) {
 
 export function QuotaBar({ percent }: { percent: number }) {
   const clamped = Math.max(0, Math.min(100, percent));
-  const color =
-    clamped >= 100
-      ? "bg-rose-500"
-      : clamped >= 75
-        ? "bg-amber-500"
-        : "bg-emerald-500";
 
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+    <div
+      className="h-2 w-full overflow-hidden rounded-pill bg-surface-subtle"
+      role="progressbar"
+      aria-valuenow={Math.round(clamped)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label="Quota utilization"
+    >
       <div
-        className={`h-full rounded-full transition-all ${color}`}
+        className="h-full rounded-pill bg-primary transition-all duration-150"
         style={{ width: `${clamped}%` }}
       />
     </div>

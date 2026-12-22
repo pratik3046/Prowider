@@ -1,0 +1,278 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overview — Prowider Admin</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="03bdef338f34efc0===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'bg': '#fafafa',
+        'surface': '#ffffff',
+        'surface-subtle': '#f4f4f5',
+        'border': '#e4e4e7',
+        'border-strong': '#d4d4d8',
+        'text': '#09090b',
+        'text-muted': '#52525b',
+        'text-subtle': '#71717a',
+        'primary': '#18181b',
+        'primary-hover': '#27272a',
+        'primary-fg': '#ffffff',
+        'success-bg': '#ecfdf5',
+        'success-fg': '#047857',
+        'success-border': '#a7f3d0',
+        'warning-bg': '#fffbeb',
+        'warning-fg': '#b45309',
+        'warning-border': '#fde68a',
+        'danger-bg': '#fef2f2',
+        'danger-fg': '#b91c1c',
+        'danger-border': '#fecaca',
+        'info-bg': '#eff6ff',
+        'info-fg': '#1d4ed8',
+        'info-border': '#bfdbfe',
+      },
+      borderRadius: {
+        'control': '8px',
+        'DEFAULT': '8px',
+        'card': '12px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'section': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'meta': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'page-title': ['24px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'section-heading': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'metric-value': ['30px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-mobile': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'label-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'meta-xs': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'micro-label': ['12px', { lineHeight: '16px', letterSpacing: '0.05em', fontWeight: '600' }],
+        'mono-xs': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-bg text-text font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+    <!-- Mobile Top Bar (56px, sticky) -->
+    <header class="sticky top-0 z-30 h-14 bg-surface border-b border-border px-4 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-5 h-5 rounded-control bg-primary text-primary-fg inline-flex items-center justify-center font-title text-meta-xs">P</span>
+        <span data-design-text-token="section-heading" class="font-section text-section-heading text-text">Prowider Admin</span>
+      </div>
+      <button id="drawer-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Open admin menu" aria-expanded="false" class="inline-flex items-center justify-center w-11 h-11 rounded-control text-text hover:bg-surface-subtle transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">menu</span>
+      </button>
+    </header>
+
+    <!-- Slide-over Mobile Drawer (Hidden by default) -->
+    <div id="mobile-drawer" class="hidden fixed inset-0 z-50 bg-text/20 flex justify-end" role="dialog" aria-modal="true" aria-label="Admin menu">
+      <div class="w-64 bg-surface min-h-screen border-l border-border p-4 flex flex-col justify-between">
+        <div class="flex flex-col gap-4">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="section-heading" class="font-section text-section-heading text-text">Account</span>
+            <button id="drawer-close" type="button" aria-label="Close admin menu" class="inline-flex items-center justify-center w-11 h-11 rounded-control text-text hover:bg-surface-subtle">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+          <div class="p-3 rounded-control bg-surface-subtle flex flex-col gap-0.5">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-text">Ananya Rao</span>
+            <span data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted">ops@prowider.in</span>
+          </div>
+          <a href="#" class="flex items-center gap-2 h-11 px-3 rounded-control font-label text-label-md text-text hover:bg-surface-subtle">
+            <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">open_in_new</span>
+            <span>Public Site</span>
+          </a>
+        </div>
+        <button type="button" class="flex items-center gap-2 h-11 px-3 rounded-control font-label text-label-md text-danger-fg border border-danger-border hover:bg-danger-bg">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+          <span>Sign out</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Mobile Content (pb-20 clears fixed bottom tab bar) -->
+    <main class="flex-1 px-4 py-5 pb-20 flex flex-col gap-5">
+      <!-- Header Row -->
+      <div class="flex items-center justify-between gap-3">
+        <h1 data-design-text-token="page-title" class="font-title text-page-title text-text">Overview</h1>
+        <span class="inline-flex items-center rounded-pill bg-surface border border-border px-2.5 py-1 font-meta text-meta-xs text-text-muted tabular-nums">
+          Dec 2026
+        </span>
+      </div>
+
+      <!-- 2-Column KPI Grid on Mobile -->
+      <section aria-label="Key metrics" class="grid grid-cols-2 gap-3 items-stretch">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-border rounded-card p-4 flex flex-col gap-1">
+          <p data-design-text-token="micro-label" class="font-meta text-micro-label uppercase text-text-muted">Providers</p>
+          <p data-design-text-token="metric-value" class="font-metric text-metric-value text-text tabular-nums">48</p>
+          <p data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted tabular-nums">42 active</p>
+        </article>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-border rounded-card p-4 flex flex-col gap-1">
+          <p data-design-text-token="micro-label" class="font-meta text-micro-label uppercase text-text-muted">Services</p>
+          <p data-design-text-token="metric-value" class="font-metric text-metric-value text-text tabular-nums">6</p>
+          <p data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted">14 cities</p>
+        </article>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-border rounded-card p-4 flex flex-col gap-1">
+          <p data-design-text-token="micro-label" class="font-meta text-micro-label uppercase text-text-muted">Total Leads</p>
+          <p data-design-text-token="metric-value" class="font-metric text-metric-value text-text tabular-nums">1,284</p>
+          <p data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted tabular-nums">+12.4%</p>
+        </article>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-border rounded-card p-4 flex flex-col gap-1">
+          <p data-design-text-token="micro-label" class="font-meta text-micro-label uppercase text-text-muted">Allocated</p>
+          <p data-design-text-token="metric-value" class="font-metric text-metric-value text-success-fg tabular-nums">1,219</p>
+          <p data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted tabular-nums">94.9%</p>
+        </article>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-border rounded-card p-4 flex flex-col gap-1">
+          <p data-design-text-token="micro-label" class="font-meta text-micro-label uppercase text-text-muted">Pending</p>
+          <p data-design-text-token="metric-value" class="font-metric text-metric-value text-warning-fg tabular-nums">65</p>
+          <p data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted">Needs quota</p>
+        </article>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-border rounded-card p-4 flex flex-col gap-1">
+          <p data-design-text-token="micro-label" class="font-meta text-micro-label uppercase text-text-muted">Assignments</p>
+          <p data-design-text-token="metric-value" class="font-metric text-metric-value text-text tabular-nums">3,657</p>
+          <p data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted tabular-nums">3.0 / lead</p>
+        </article>
+      </section>
+
+      <!-- Quota Utilization Card -->
+      <section data-component-id="card-quota-panel" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-card p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 data-design-text-token="section-heading" class="font-section text-section-heading text-text">Quota Utilization</h2>
+          <span data-design-text-token="section-heading" class="font-section text-section-heading text-text tabular-nums">76.2%</span>
+        </div>
+
+        <div class="w-full h-2 rounded-pill bg-surface-subtle overflow-hidden" role="progressbar" aria-valuenow="76" aria-valuemin="0" aria-valuemax="100" aria-label="Monthly quota utilization">
+          <div class="h-full bg-primary rounded-pill" style="width: 76.2%;"></div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <div class="flex flex-col">
+            <span data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted">Used</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-text tabular-nums">3,657</span>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted">Capacity</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-text tabular-nums">4,800</span>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted">Remaining</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-text tabular-nums">1,143</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quick Action Cards -->
+      <section aria-label="Quick actions" class="flex flex-col gap-3">
+        <a href="#" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface border border-border rounded-card p-4 flex items-center justify-between gap-3 hover:border-border-strong transition-colors duration-state-change">
+          <div class="flex flex-col gap-0.5">
+            <h3 data-design-text-token="section-heading" class="font-section text-section-heading text-text">Providers &amp; Quotas</h3>
+            <p data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted">Check eligibility and capacity</p>
+          </div>
+          <span class="material-symbols-outlined text-[18px] text-text-muted shrink-0" aria-hidden="true">arrow_forward</span>
+        </a>
+
+        <a href="#" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface border border-border rounded-card p-4 flex items-center justify-between gap-3 hover:border-border-strong transition-colors duration-state-change">
+          <div class="flex flex-col gap-0.5">
+            <h3 data-design-text-token="section-heading" class="font-section text-section-heading text-text">Lead Management</h3>
+            <p data-design-text-token="meta-xs" class="font-meta text-meta-xs text-text-muted">Filter and inspect assignments</p>
+          </div>
+          <span class="material-symbols-outlined text-[18px] text-text-muted shrink-0" aria-hidden="true">arrow_forward</span>
+        </a>
+      </section>
+    </main>
+
+    <!-- Fixed 60px Bottom Tab Bar -->
+    <nav aria-label="Admin mobile navigation" class="fixed bottom-0 inset-x-0 z-40 h-15 bg-surface border-t border-border pb-[env(safe-area-inset-bottom)]">
+      <div class="grid grid-cols-5 h-[60px]">
+        <a href="#" aria-current="page" class="flex flex-col items-center justify-center gap-0.5 text-text">
+          <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">dashboard</span>
+          <span data-design-text-token="meta-xs" class="font-meta text-meta-xs">Overview</span>
+        </a>
+        <a href="#" class="flex flex-col items-center justify-center gap-0.5 text-text-muted hover:text-text">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">storefront</span>
+          <span data-design-text-token="meta-xs" class="font-meta text-meta-xs">Providers</span>
+        </a>
+        <a href="#" class="flex flex-col items-center justify-center gap-0.5 text-text-muted hover:text-text">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">inbox</span>
+          <span data-design-text-token="meta-xs" class="font-meta text-meta-xs">Leads</span>
+        </a>
+        <a href="#" class="flex flex-col items-center justify-center gap-0.5 text-text-muted hover:text-text">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">credit_card</span>
+          <span data-design-text-token="meta-xs" class="font-meta text-meta-xs">Payments</span>
+        </a>
+        <a href="#" class="flex flex-col items-center justify-center gap-0.5 text-text-muted hover:text-text">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sync_problem</span>
+          <span data-design-text-token="meta-xs" class="font-meta text-meta-xs">Recovery</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      var toggle = document.getElementById('drawer-toggle');
+      var closeBtn = document.getElementById('drawer-close');
+      var drawer = document.getElementById('mobile-drawer');
+
+      if (toggle && drawer) {
+        toggle.addEventListener('click', function () {
+          drawer.classList.remove('hidden');
+          toggle.setAttribute('aria-expanded', 'true');
+        });
+      }
+      if (closeBtn && drawer) {
+        closeBtn.addEventListener('click', function () {
+          drawer.classList.add('hidden');
+          if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
