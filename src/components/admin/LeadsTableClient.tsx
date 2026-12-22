@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRealtime } from "@/components/admin/RealtimeProvider";
 import { LeadStatusBadge } from "@/components/admin/StatusBadge";
 import type {
   AdminLeadListItem,
@@ -63,6 +64,13 @@ export function LeadsTableClient({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isFirstRender = useRef(true);
+  const filtersRef = useRef(filters);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { subscribe } = useRealtime();
+
+  useEffect(() => {
+    filtersRef.current = filters;
+  }, [filters]);
 
   const fetchLeads = useCallback(async (next: FilterState) => {
     setIsLoading(true);
@@ -125,6 +133,30 @@ export function LeadsTableClient({
     }
     void fetchLeads(filters);
   }, [filters, fetchLeads]);
+
+  // Refetch current filtered view from PostgreSQL when realtime lead events arrive.
+  useEffect(() => {
+    const unsubscribe = subscribe(
+      ["lead:created", "lead:allocated", "lead:pending", "dashboard:refresh"],
+      () => {
+        if (refreshTimerRef.current) {
+          clearTimeout(refreshTimerRef.current);
+        }
+        refreshTimerRef.current = setTimeout(() => {
+          refreshTimerRef.current = null;
+          void fetchLeads(filtersRef.current);
+        }, 300);
+      }
+    );
+
+    return () => {
+      unsubscribe();
+      if (refreshTimerRef.current) {
+        clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = null;
+      }
+    };
+  }, [subscribe, fetchLeads]);
 
   function updateFilter<K extends keyof FilterState>(
     key: K,

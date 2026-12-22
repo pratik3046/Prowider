@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DashboardRealtimeSync } from "@/components/admin/DashboardRealtimeSync";
 import { QuotaBar } from "@/components/admin/StatusBadge";
 import { getDashboardSummary } from "@/services/admin.service";
 
@@ -34,6 +35,15 @@ export default async function AdminOverviewPage() {
 
   return (
     <div className="space-y-8">
+      <DashboardRealtimeSync
+        events={[
+          "lead:created",
+          "lead:allocated",
+          "lead:pending",
+          "provider:quota_updated",
+          "dashboard:refresh",
+        ]}
+      />
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
           Dashboard Overview

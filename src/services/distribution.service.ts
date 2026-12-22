@@ -12,6 +12,7 @@ import {
   selectOptionalProvidersRoundRobin,
   SERVICE_ALLOCATION_RULES,
 } from "@/services/distribution-rules";
+import { publishRealtimeEventsAsync } from "@/services/realtime-emitter";
 
 const MAX_ALLOCATION_RETRIES = 4;
 const BASE_RETRY_DELAY_MS = 40;
@@ -215,7 +216,7 @@ export async function allocateLead(
 
   for (let attempt = 0; attempt < MAX_ALLOCATION_RETRIES; attempt++) {
     try {
-      return await prisma.$transaction(async (tx): Promise<AllocationOutcome> => {
+      const result = await prisma.$transaction(async (tx): Promise<AllocationOutcome> => {
         const now = new Date();
 
         // 1. Lock AllocationState for this service.
@@ -518,6 +519,48 @@ export async function allocateLead(
           alreadyAllocated: false,
         };
       }, TX_OPTIONS);
+
+      // Transaction has committed; emit events strictly outside the DB transaction.
+      const timestamp = new Date().toISOString();
+      if (result.outcome === "ALLOCATED" && !result.alreadyAllocated) {
+        publishRealtimeEventsAsync([
+          {
+            type: "lead:allocated",
+            leadId: result.leadId,
+            serviceId: leadMeta.serviceId,
+            providerIds: result.assignedProviderIds,
+            timestamp,
+          },
+          {
+            type: "provider:quota_updated",
+            providerIds: result.assignedProviderIds,
+            periodStart: window.periodStartIso,
+            timestamp,
+          },
+          {
+            type: "dashboard:refresh",
+            scope: "all",
+            timestamp,
+          },
+        ]);
+      } else if (result.outcome === "PENDING_ALLOCATION") {
+        publishRealtimeEventsAsync([
+          {
+            type: "lead:pending",
+            leadId: result.leadId,
+            serviceId: leadMeta.serviceId,
+            reason: result.reason,
+            timestamp,
+          },
+          {
+            type: "dashboard:refresh",
+            scope: "leads",
+            timestamp,
+          },
+        ]);
+      }
+
+      return result;
     } catch (error) {
       if (isRetryableTransactionError(error) && attempt < MAX_ALLOCATION_RETRIES - 1) {
         await sleepWithJitter(attempt);
@@ -535,6 +578,15 @@ export async function allocateLead(
       );
 
       await recordFailureOutsideTransaction(leadId, reason);
+      publishRealtimeEventsAsync([
+        {
+          type: "lead:pending",
+          leadId,
+          serviceId: leadMeta.serviceId,
+          reason,
+          timestamp: new Date().toISOString(),
+        },
+      ]);
       return {
         outcome: "PENDING_ALLOCATION",
         leadId,
@@ -547,6 +599,15 @@ export async function allocateLead(
     leadId,
     AllocationFailureReason.ALLOCATION_CONCURRENCY_FAILURE
   );
+  publishRealtimeEventsAsync([
+    {
+      type: "lead:pending",
+      leadId,
+      serviceId: leadMeta.serviceId,
+      reason: AllocationFailureReason.ALLOCATION_CONCURRENCY_FAILURE,
+      timestamp: new Date().toISOString(),
+    },
+  ]);
   return {
     outcome: "PENDING_ALLOCATION",
     leadId,

@@ -35,6 +35,30 @@ enum UserRole {
   USER
 }
 
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  FAILED
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  INITIATED
+  SUCCESS
+  FAILED
+}
+
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum WebhookEventStatus {
+  PROCESSED
+  IGNORED
+}
+
 model Service {
   id          String   @id @default(cuid())
   name        String
@@ -66,6 +90,8 @@ model Provider {
   leadAssignments    LeadAssignment[]
   monthlyUsages      MonthlyProviderUsage[]
   lastAssignedStates AllocationState[]
+  subscriptions      Subscription[]
+  payments           Payment[]
 
   @@index([isActive])
   @@map("providers")
@@ -186,4 +212,64 @@ model AdminSession {
   @@index([userId])
   @@index([expiresAt])
   @@map("admin_sessions")
+}
+
+model Subscription {
+  id              String             @id @default(cuid())
+  providerId      String             @map("provider_id")
+  planCode        String             @map("plan_code")
+  planName        String             @map("plan_name")
+  amount          Int
+  currency        String             @db.VarChar(3)
+  billingInterval BillingInterval    @map("billing_interval")
+  status          SubscriptionStatus @default(PENDING)
+  startDate       DateTime?          @map("start_date")
+  expiryDate      DateTime?          @map("expiry_date")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  provider Provider  @relation(fields: [providerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  payments Payment[]
+
+  @@index([providerId, status])
+  @@index([status, expiryDate])
+  @@map("subscriptions")
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  providerId        String        @map("provider_id")
+  subscriptionId    String        @map("subscription_id")
+  internalReference String        @unique @map("internal_reference")
+  externalReference String?       @unique @map("external_reference")
+  amount            Int
+  currency          String        @db.VarChar(3)
+  status            PaymentStatus @default(INITIATED)
+  paymentMethod     String        @map("payment_method")
+  webhookEventId    String?       @unique @map("webhook_event_id")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  provider     Provider     @relation(fields: [providerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([providerId, createdAt])
+  @@index([subscriptionId])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id                String             @id @default(cuid())
+  eventId           String             @unique @map("event_id")
+  eventType         String             @map("event_type")
+  internalReference String             @map("internal_reference")
+  payloadHash       String             @map("payload_hash")
+  status            WebhookEventStatus @default(PROCESSED)
+  resultMessage     String?            @map("result_message")
+  processedAt       DateTime           @default(now()) @map("processed_at")
+
+  @@index([internalReference])
+  @@index([processedAt])
+  @@map("webhook_events")
 }

@@ -2,6 +2,7 @@ import "server-only";
 import { LeadStatus, Prisma } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
 import { allocateLead } from "@/services/distribution.service";
+import { publishRealtimeEventsAsync } from "@/services/realtime-emitter";
 import type {
   EnquirySubmissionData,
   PublicService,
@@ -90,6 +91,16 @@ export async function createEnquiry(
         status: true,
       },
     });
+
+    // Lead insert has committed: emit minimal non-sensitive creation event asynchronously.
+    publishRealtimeEventsAsync([
+      {
+        type: "lead:created",
+        leadId: createdLead.id,
+        serviceId: service.id,
+        timestamp: new Date().toISOString(),
+      },
+    ]);
 
     // Persist the lead first so it is never lost if allocation is unavailable or fails.
     const allocation = await allocateLead(createdLead.id);

@@ -21,11 +21,22 @@ Prowider is a full-stack Lead Generation and Automatic Distribution System built
   - Service-specific allocation rules (`src/services/distribution-rules.ts`) enforcing mandatory providers, deterministic optional pools, UTC calendar-month windows, and persistent round-robin selection.
   - Transactional allocator (`src/services/distribution.service.ts`) using strict acyclic `SELECT ... FOR UPDATE` lock ordering, batched `UNNEST` usage initialization and atomic conditional quota updates, bounded retries with jitter, and persistent failure reasons.
   - Integrated into `src/services/enquiry.service.ts` so every created lead automatically triggers distribution without ever losing the enquiry if allocation remains pending.
-- **Phase 4 — Secure Provider & Lead Dashboard** (`Complete`)
-  - Migration adding `UserRole`, `AdminUser`, `AdminSession`, and index `leads(created_at)`.
+- **Phase 4 — Secure Provider & Lead Dashboard** (`Code Complete — Pending Neon Migration & Live DB Verification`)
+  - Schema updates for `UserRole`, `AdminUser`, `AdminSession`, and index `leads(created_at)` ready for migration once Neon is reachable.
   - Environment-provisioned admin authentication (`scrypt` password hashing, opaque SHA-256-hashed PostgreSQL sessions, `HttpOnly` / `SameSite=Lax` / production `Secure` cookies, 8-hour expiration, logout revocation, and login brute-force rate limiting).
   - Server-side authorization protecting all `/admin/*` pages (`redirect` / `403`) and `/api/admin/*` routes (`401` / `403`).
   - Responsive dashboard with sidebar navigation covering Overview (`/admin`), Providers & Monthly Quotas (`/admin/providers`), Leads search/filter/pagination (`/admin/leads`), and Lead Detail (`/admin/leads/[id]`).
+- **Phase 5 — Real-Time Dashboard Updates (Socket.IO)** (`Complete — Live Socket Suite Verified`)
+  - Dedicated standalone Socket.IO server (`realtime/server.ts`, `realtime/create-server.ts`) decoupled from Next.js API routes for reliable persistent WebSocket hosting.
+  - Server-side session authentication, explicit `ALLOWED_ORIGINS` CORS enforcement, per-IP connection limits, handshake rate limits, server-only room assignment (`admin:dashboard`), and automatic disconnect on session expiry/revocation.
+  - Minimal Zod `.strict()` event contract (`src/lib/realtime-events.ts`) and non-blocking post-commit emitter (`src/services/realtime-emitter.ts`) wired strictly outside database transactions.
+  - Frontend `RealtimeProvider` with single-socket lifecycle, connection status badge, debounced refresh synchronization on Overview/Providers/Leads/Detail, reconnect resync, and clean logout disconnect.
+- **Phase 6 — Subscription Management & Secure Payment Webhooks** (`Complete — Simulated Payment Flow`)
+  - Migration `20261222091941_add_subscriptions_payments_and_webhook_events` adding `Subscription`, `Payment`, `WebhookEvent`, and supporting enums.
+  - Centralized server-authoritative plan catalog (`src/lib/subscription-plans.ts`) storing amounts in minor units (`INR` paise).
+  - Protected `POST /api/subscribe` creating `PENDING` subscriptions and `INITIATED` payments without trusting client pricing.
+  - `POST /api/webhook/payment-success` verifying raw-body HMAC-SHA256 signatures in constant time with database-backed dual-layer idempotency (`webhook_events.event_id` unique claim + `SELECT ... FOR UPDATE` on `payments` and `subscriptions`).
+  - Protected payment history APIs (`GET /api/admin/payments`, `GET /api/admin/payments/[id]`) and simulation UI at `/test-tools`.
 
 ## Technology Stack
 
@@ -74,6 +85,12 @@ Configure the environment variables in `.env` (do not commit `.env` or credentia
 | `ADMIN_EMAIL` | Optional | Admin email provisioned by `npm run db:seed` (no public signup exists). |
 | `ADMIN_NAME` | Optional | Display name for the seeded admin account. |
 | `ADMIN_PASSWORD` | Optional | Admin password (`>= 12` characters) hashed with `scrypt` during `npm run db:seed`. |
+| `NEXT_PUBLIC_SOCKET_URL` | Optional | Public URL of the standalone Socket.IO server used by the admin dashboard (e.g., `http://localhost:4000`). |
+| `REALTIME_PORT` | Optional | Listening port for `realtime/server.ts` (defaults to `4000`). |
+| `REALTIME_INTERNAL_URL` | Optional | Internal base URL used by Next.js server code to publish post-commit events (e.g., `http://127.0.0.1:4000`). |
+| `REALTIME_INTERNAL_SECRET` | Optional | Shared secret (`>= 24` random chars) authenticating `POST /internal/events`. |
+| `ALLOWED_ORIGINS` | Optional | Comma-separated origin allowlist for Socket.IO CORS and handshake validation (e.g., `https://app.example.com`). |
+| `PAYMENT_WEBHOOK_SECRET` | Yes (for webhooks) | Separate HMAC-SHA256 secret (`>= 24` chars) used to sign and verify `POST /api/webhook/payment-success`. |
 
 ## Provisioning an Admin Account
 
@@ -101,11 +118,49 @@ npm run db:studio          # Open Prisma Studio
 ## Development & Verification Commands
 
 ```bash
-npm run dev        # Start development server
+npm run dev        # Start Next.js development server
+npm run realtime   # Start standalone Socket.IO server (port 4000)
 npm run lint       # Run ESLint
 npm run typecheck  # Run TypeScript checks
 npm run build      # Build production bundle
 ```
+
+## Real-Time Dashboard Architecture (Socket.IO)
+
+Standard Next.js App Router API routes and serverless platforms do not support persistent stateful WebSocket servers. To avoid brittle workarounds, real-time notifications run in a dedicated lightweight Node.js process (`realtime/server.ts`) alongside the Next.js application.
+
+### Principles & Deployment
+
+- **PostgreSQL is the source of truth:** Socket.IO acts solely as a notification/invalidation channel. Dashboard pages always fetch fresh records through authenticated RSC/APIs.
+- **Standalone WebSocket deployment:** deploy `realtime/server.ts` on a host supporting persistent WebSockets (e.g., Railway, Render, Fly.io, or a container/VPS) and expose `NEXT_PUBLIC_SOCKET_URL` to the Next.js build. Keep `REALTIME_INTERNAL_URL` and `REALTIME_INTERNAL_SECRET` server-only (private network when available).
+- **CORS & origin restrictions:** `ALLOWED_ORIGINS` is enforced in both Socket.IO CORS configuration and `allowRequest` handshake validation. Wildcard origins (`*`) are never used.
+- **Health check:** `GET /health` returns `{ status: "ok", uptimeSeconds, connectedAdmins }` with no sensitive data.
+- **Reconnection:** `RealtimeProvider` uses exponential backoff (`1s` → `10s`) and automatically triggers a full authenticated refresh upon reconnecting after a disconnect so missed events do not leave stale UI.
+
+### Socket Authentication & Authorization
+
+- Handshake middleware verifies the `prowider_admin_session` `HttpOnly` cookie directly against PostgreSQL `admin_sessions` (SHA-256 `tokenHash`), checking `expiresAt > now`, `isActive === true`, and `role === "ADMIN"`. Client-supplied user IDs or roles are never trusted.
+- Verified administrators are joined exclusively to the server-controlled `admin:dashboard` room; client `join`/`subscribe` attempts are rejected.
+- Per-IP active connection caps (`10`), handshake rate limits (`30` / `60s`), expiry timers, and periodic session revalidation (`60s`) disconnect expired or revoked sessions automatically with `session:expired`.
+
+### Event Contract (`src/lib/realtime-events.ts`)
+
+Every event is validated with Zod `.strict()` schemas on both emitter and receiver ingress, structurally preventing customer mobile numbers, descriptions, emails, password hashes, or session tokens from being broadcast:
+
+| Event | Trigger (Post-Commit Only) | Payload |
+| --- | --- | --- |
+| `lead:created` | After `prisma.lead.create` commits | `{ type, leadId, serviceId, timestamp }` |
+| `lead:allocated` | After allocation transaction commits (`!alreadyAllocated`) | `{ type, leadId, serviceId, providerIds, timestamp }` |
+| `lead:pending` | After pending status & reason persist | `{ type, leadId, serviceId, reason, timestamp }` |
+| `provider:quota_updated` | After allocation transaction commits | `{ type, providerIds, periodStart, timestamp }` |
+| `dashboard:refresh` | After allocation or pending commit | `{ type, scope, timestamp }` |
+
+### Transaction Timing & Known Limitation
+
+- Events are scheduled via `publishRealtimeEventsAsync()` strictly **outside** Prisma transactions and only after commit completes. Rolled-back transactions never emit `lead:allocated` or `provider:quota_updated`.
+- A Socket.IO outage or timeout (`1500ms`) never blocks customer enquiry responses or rolls back persisted leads.
+- **Trade-off (no outbox yet):** direct post-commit emission is at-most-once — if the realtime server is briefly unreachable or the Next.js process crashes between DB commit and HTTP publish, that notification is missed (though reloading or reconnecting always restores exact state from PostgreSQL). A transactional outbox table can be added if guaranteed at-least-once delivery becomes required.
+- **Cross-origin cookie note:** when Next.js and the Socket.IO server are deployed on separate domains (rather than same-site subdomains), `SameSite=Lax` cookies will not be attached to cross-origin WebSocket handshakes; deploy them under the same parent site (e.g., `app.example.com` and `ws.example.com`) or proxy `/socket.io/` behind the same origin.
 
 ## Authentication & Authorization
 
@@ -168,6 +223,48 @@ Every submitted enquiry is persisted first with status `PENDING_ALLOCATION`, aft
 - **Lock hierarchy:** `allocation_states` (`service_id`) → `leads` (`lead_id`) → `monthly_provider_usages` (sorted ascending by `provider_id`), with up to `4` jittered retries on transient contention (`P2034`, `P2028`, `40001`, `40P01`).
 - **Pending reasons:** `MANDATORY_PROVIDER_INACTIVE`, `MANDATORY_PROVIDER_QUOTA_EXHAUSTED`, `INSUFFICIENT_OPTIONAL_PROVIDERS`, `PROVIDER_SERVICE_MISMATCH`, `ALLOCATION_CONCURRENCY_FAILURE`, `UNKNOWN_ALLOCATION_ERROR`.
 
+## Subscription Management & Simulated Payment Webhooks
+
+Phase 6 implements a **payment simulation only** — no real payment gateway, cards, or bank credentials are processed or stored.
+
+### Plans (`src/lib/subscription-plans.ts`)
+
+Pricing is defined centrally on the server in minor units (`INR` paise):
+
+| Plan Code | Name | Amount | Interval | Duration |
+| --- | --- | --- | --- | --- |
+| `starter_monthly` | Starter Monthly | `99900` (₹999.00) | `MONTHLY` | 30 days |
+| `growth_monthly` | Growth Monthly | `249900` (₹2,499.00) | `MONTHLY` | 30 days |
+| `pro_yearly` | Pro Yearly | `2499900` (₹24,999.00) | `YEARLY` | 365 days |
+
+### State Transitions
+
+| Current Payment | Incoming Event | Result | Subscription Effect |
+| --- | --- | --- | --- |
+| `INITIATED` | `SUCCESS` | `200 ACTIVATED` | `PENDING → ACTIVE`, sets `startDate` & `expiryDate` |
+| `INITIATED` | `FAILED` | `200 MARKED_FAILED` | `PENDING → FAILED`, keeps dates `null` |
+| `SUCCESS` | `SUCCESS` (new event ID) | `200 ALREADY_SUCCEEDED` | No change (never extends `expiryDate`) |
+| `SUCCESS` | `FAILED` | `200 ALREADY_SUCCEEDED` | Ignored (never downgrades verified success) |
+| `FAILED` | `FAILED` (new event ID) | `200 ALREADY_FAILED` | No change |
+| `FAILED` | `SUCCESS` | `409 INVALID_TRANSITION` | Rejected (preserves failed history) |
+| Any | Duplicate `eventId` | `200 DUPLICATE_EVENT` | No change |
+
+### Webhook Verification & Idempotency
+
+- `POST /api/webhook/payment-success` reads the raw body text **before** parsing JSON and verifies header `x-prowider-signature: sha256=<hmac>` using `crypto.createHmac("sha256", PAYMENT_WEBHOOK_SECRET)` and `crypto.timingSafeEqual`.
+- Missing, malformed, or invalid signatures return `401`. Amount or currency mismatches against the stored `Payment` record return `400`. Unknown references return `404`.
+- Database-backed idempotency uses two layers inside a single PostgreSQL transaction:
+  1. Unique event claim on `webhook_events.event_id` (`INSERT ... ON CONFLICT DO NOTHING RETURNING id`).
+  2. Row-level locking on `payments` and `subscriptions` (`SELECT ... FOR UPDATE`) to block different event IDs racing on the same payment.
+
+### Endpoints & Test Tools
+
+- `POST /api/subscribe` (admin auth required) — validates `{ providerId, planCode }` (`.strict()`, rejects client amounts), creates `PENDING` subscription and `INITIATED` payment with `pay_sim_<32 hex>` internal reference (`201`).
+- `POST /api/webhook/payment-success` (HMAC signature required) — processes simulated payment outcomes atomically.
+- `GET /api/admin/payments` (admin auth required) — supports `search`, `providerId`, `status`, `dateFrom`, `dateTo`, `page`, and `pageSize` (max `50`).
+- `GET /api/admin/payments/[id]` (admin auth required) — returns safe payment, subscription, provider, and webhook audit events (`404` if missing).
+- `POST /api/test-tools/simulate-webhook` & `/test-tools` (admin auth required) — dispatches signed (or intentionally invalid) webhooks through the real `POST /api/webhook/payment-success` endpoint without exposing `PAYMENT_WEBHOOK_SECRET` or bypassing verification.
+
 ## Public Customer API
 
 - `GET /api/services` — returns active services (`id`, `name`, `slug`, `description`).
@@ -202,6 +299,9 @@ prowider/
 │   ├── schema.prisma
 │   ├── migrations/
 │   └── seed.ts
+├── realtime/
+│   ├── create-server.ts
+│   └── server.ts
 ├── src/
 │   ├── app/
 │   │   ├── admin/
@@ -236,7 +336,9 @@ prowider/
 │   │   ├── admin/
 │   │   │   ├── AdminLoginForm.tsx
 │   │   │   ├── AdminShell.tsx
+│   │   │   ├── DashboardRealtimeSync.tsx
 │   │   │   ├── LeadsTableClient.tsx
+│   │   │   ├── RealtimeProvider.tsx
 │   │   │   └── StatusBadge.tsx
 │   │   ├── database-status-card.tsx
 │   │   └── enquiry/EnquiryForm.tsx
@@ -248,12 +350,14 @@ prowider/
 │   │   ├── labels.ts
 │   │   ├── password.ts
 │   │   ├── prisma.ts
-│   │   └── rate-limit.ts
+│   │   ├── rate-limit.ts
+│   │   └── realtime-events.ts
 │   ├── services/
 │   │   ├── admin.service.ts
 │   │   ├── distribution-rules.ts
 │   │   ├── distribution.service.ts
-│   │   └── enquiry.service.ts
+│   │   ├── enquiry.service.ts
+│   │   └── realtime-emitter.ts
 │   ├── types/
 │   │   ├── admin.ts
 │   │   ├── database.ts

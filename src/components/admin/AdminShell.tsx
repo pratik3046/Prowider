@@ -3,6 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import {
+  RealtimeProvider,
+  useRealtime,
+  type RealtimeConnectionStatus,
+} from "@/components/admin/RealtimeProvider";
 import type { AuthenticatedUser } from "@/types/admin";
 
 interface AdminShellProps {
@@ -14,11 +19,53 @@ const NAV_ITEMS = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/providers", label: "Providers" },
   { href: "/admin/leads", label: "Leads" },
+  { href: "/test-tools", label: "Test Tools" },
 ] as const;
 
-export function AdminShell({ user, children }: AdminShellProps) {
+const CONNECTION_BADGE: Record<
+  RealtimeConnectionStatus,
+  { dot: string; label: string; text: string }
+> = {
+  connected: { dot: "bg-emerald-500", label: "Live", text: "text-emerald-700" },
+  connecting: {
+    dot: "bg-amber-500",
+    label: "Connecting",
+    text: "text-amber-700",
+  },
+  disconnected: {
+    dot: "bg-rose-500",
+    label: "Reconnecting",
+    text: "text-rose-700",
+  },
+  unavailable: {
+    dot: "bg-slate-400",
+    label: "Offline",
+    text: "text-slate-500",
+  },
+};
+
+function ConnectionIndicator() {
+  const { status } = useRealtime();
+  const styles = CONNECTION_BADGE[status];
+
+  return (
+    <span
+      title="Real-time dashboard connection status"
+      className={`inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium ${styles.text}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`h-1.5 w-1.5 rounded-full ${styles.dot}`}
+      />
+      {styles.label}
+    </span>
+  );
+}
+
+function AdminShellInner({ user, children }: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { disconnect } = useRealtime();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -32,6 +79,7 @@ export function AdminShell({ user, children }: AdminShellProps) {
   async function handleLogout() {
     setLoggingOut(true);
     try {
+      disconnect();
       await fetch("/api/auth/logout", { method: "POST" });
       router.replace("/admin/login");
       router.refresh();
@@ -43,7 +91,7 @@ export function AdminShell({ user, children }: AdminShellProps) {
   const navContent = (
     <div className="flex h-full flex-col justify-between">
       <div className="space-y-6">
-        <div className="px-2">
+        <div className="flex items-center justify-between gap-2 px-2">
           <Link href="/admin" className="block">
             <span className="text-lg font-semibold tracking-tight text-slate-900">
               Prowider
@@ -52,6 +100,10 @@ export function AdminShell({ user, children }: AdminShellProps) {
               Admin
             </span>
           </Link>
+        </div>
+
+        <div className="px-2">
+          <ConnectionIndicator />
         </div>
 
         <nav aria-label="Admin navigation" className="space-y-1">
@@ -149,5 +201,13 @@ export function AdminShell({ user, children }: AdminShellProps) {
         </main>
       </div>
     </div>
+  );
+}
+
+export function AdminShell({ user, children }: AdminShellProps) {
+  return (
+    <RealtimeProvider>
+      <AdminShellInner user={user}>{children}</AdminShellInner>
+    </RealtimeProvider>
   );
 }

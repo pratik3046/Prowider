@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DashboardRealtimeSync } from "@/components/admin/DashboardRealtimeSync";
 import { ActiveStatusBadge, QuotaBar } from "@/components/admin/StatusBadge";
 import { getProviderOverview } from "@/services/admin.service";
 
@@ -16,6 +17,9 @@ export default async function AdminProvidersPage() {
 
   return (
     <div className="space-y-6">
+      <DashboardRealtimeSync
+        events={["provider:quota_updated", "lead:allocated", "dashboard:refresh"]}
+      />
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
           Providers &amp; Monthly Quotas

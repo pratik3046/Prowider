@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DashboardRealtimeSync } from "@/components/admin/DashboardRealtimeSync";
 import {
   ActiveStatusBadge,
   AssignmentStatusBadge,
@@ -41,6 +42,9 @@ export default async function AdminLeadDetailPage({
 
   return (
     <div className="space-y-6">
+      <DashboardRealtimeSync
+        events={["lead:allocated", "lead:pending", "dashboard:refresh"]}
+      />
       <div className="space-y-2">
         <Link
           href="/admin/leads"
